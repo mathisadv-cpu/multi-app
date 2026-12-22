@@ -1,6 +1,7 @@
 {
   "name": "multi-app",
   "private": true,
+  "license": "MIT",
   "scripts": {
     "dev": "tauri dev",
     "build": "node scripts/build.mjs",

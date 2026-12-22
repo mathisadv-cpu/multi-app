@@ -3,6 +3,7 @@ name = "multi-app"
 version = "1.2.0"
 description = "Tous tes services de streaming dans une seule application"
 edition = "2021"
+license = "MIT"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

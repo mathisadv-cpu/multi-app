@@ -62,6 +62,10 @@ Il faut Windows 10 ou 11 en 64 bits. L'app a été testée sur Windows 11.
 - [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home), licence GPLv3, non modifié
 - [TwitchAdSolutions](https://github.com/pixeltris/TwitchAdSolutions), licence MIT
 
+## Licence
+
+Le code de Multi App est sous [licence MIT](LICENSE). Les composants ci-dessus gardent leur propre licence, et les logos des services n'en font pas partie.
+
 ---
 
 Créée par [mathisadv-cpu](https://github.com/mathisadv-cpu) avec [Claude Code](https://claude.com/claude-code).
