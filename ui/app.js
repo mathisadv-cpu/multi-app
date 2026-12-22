@@ -2,15 +2,21 @@ const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 
-// Même ordre que SERVICES dans src-tauri/src/services.rs (raccourcis Ctrl+1 à 7).
+// Même liste que SERVICES dans src-tauri/src/services.rs. search : le service a une page de recherche.
 const SERVICES = [
-  { id: "youtube", name: "YouTube", text: "Tes chaînes, tes playlists et les directs.", panel: "#f50031", ink: "#ffffff", logo: "#ffffff", brand: "#ff0033" },
-  { id: "netflix", name: "Netflix", text: "Séries, films et documentaires.", panel: "#050505", ink: "#ffffff", logo: "#e50914", brand: "#e50914" },
-  { id: "crunchyroll", name: "Crunchyroll", text: "Les animés, en simulcast ou en intégrale.", panel: "#ff6a13", ink: "#1c0a00", logo: "#1c0a00", brand: "#ff6a13" },
+  { id: "youtube", search: true, name: "YouTube", text: "Tes chaînes, tes playlists et les directs.", panel: "#f50031", ink: "#ffffff", logo: "#ffffff", brand: "#ff0033" },
+  { id: "netflix", search: true, name: "Netflix", text: "Séries, films et documentaires.", panel: "#050505", ink: "#ffffff", logo: "#e50914", brand: "#e50914" },
+  { id: "crunchyroll", search: true, name: "Crunchyroll", text: "Les animés, en simulcast ou en intégrale.", panel: "#ff6a13", ink: "#1c0a00", logo: "#1c0a00", brand: "#ff6a13" },
   { id: "disney", name: "Disney+", text: "Disney, Pixar, Marvel et Star Wars.", panel: "#0e2f7d", ink: "#ffffff", logo: "#ffffff", brand: "#5b86f0" },
-  { id: "prime", name: "Prime Video", text: "Films, séries et sport en direct.", panel: "#36a9ff", ink: "#00182b", logo: "#00182b", brand: "#36a9ff" },
-  { id: "tiktok", name: "TikTok", text: "Ton fil Pour toi, en grand.", panel: "#f1f1f2", ink: "#0a0a0a", logo: "#0a0a0a", brand: "#25f4ee" },
-  { id: "twitch", name: "Twitch", text: "Les streams en direct et leur chat.", panel: "#8237f5", ink: "#ffffff", logo: "#ffffff", brand: "#a970ff" },
+  { id: "prime", search: true, name: "Prime Video", text: "Films, séries et sport en direct.", panel: "#36a9ff", ink: "#00182b", logo: "#00182b", brand: "#36a9ff" },
+  { id: "tiktok", search: true, name: "TikTok", text: "Ton fil Pour toi, en grand.", panel: "#f1f1f2", ink: "#0a0a0a", logo: "#0a0a0a", brand: "#25f4ee" },
+  { id: "twitch", search: true, name: "Twitch", text: "Les streams en direct et leur chat.", panel: "#8237f5", ink: "#ffffff", logo: "#ffffff", brand: "#a970ff" },
+  { id: "adn", name: "ADN", text: "Animés et mangas en français.", panel: "#1257d6", ink: "#ffffff", logo: "#ffffff", brand: "#4d8dff" },
+  { id: "arte", search: true, name: "Arte", text: "Documentaires, cinéma et concerts, gratuits.", panel: "#f4481e", ink: "#1f0700", logo: "#1f0700", brand: "#fa481c" },
+  { id: "francetv", search: true, name: "France TV", text: "Le direct et le replay de France Télévisions.", panel: "#0f5c63", ink: "#ffffff", logo: "#ffffff", brand: "#2fa7b1" },
+  { id: "hbomax", name: "HBO Max", text: "Séries HBO, films Warner et sport.", panel: "#24124d", ink: "#ffffff", logo: "#ffffff", brand: "#8f6bff" },
+  { id: "canal", name: "Canal+", text: "Cinéma, séries et sport.", panel: "#0b0b0c", ink: "#ffffff", logo: "#ffffff", brand: "#9a9aa3" },
+  { id: "spotify", search: true, name: "Spotify", text: "Ta musique et tes podcasts.", panel: "#1ed760", ink: "#00210c", logo: "#00210c", brand: "#1ed760" },
 ];
 
 const $ = (id) => document.getElementById(id);
@@ -18,9 +24,19 @@ const logo = (id, cls = "") => `<svg class="${cls}" aria-hidden="true"><use href
 const paint = (el, s) => ["panel", "ink", "logo", "brand"].forEach((k) => el.style.setProperty(`--${k}`, s[k]));
 
 const prefs = {
-  theme: "dark", adblock: true, quality: true, pause: true, resume: false, ontop: false,
-  hidden: [], last: "youtube", ...readPrefs(), // readPrefs : theme.js
+  theme: "dark", adblock: true, quality: true, pause: true, sleep: true, ontop: false,
+  start: "home", corner: "bottom-right", searchOn: "youtube",
+  hidden: [], order: [], pages: {}, favorites: [], last: "youtube", ...readPrefs(), // readPrefs : theme.js
 };
+if (!prefs.version) {
+  // Avant la 1.3 : les nouveaux services arrivent masqués, et « reprendre » devient un choix.
+  prefs.hidden = [...new Set([...prefs.hidden, "adn", "arte", "francetv", "hbomax", "canal", "spotify"])];
+  if (prefs.resume) prefs.start = "last";
+  delete prefs.resume;
+  prefs.version = 13;
+}
+const byId = (id) => SERVICES.find((s) => s.id === id);
+prefs.order = [...new Set([...prefs.order.filter(byId), ...SERVICES.map((s) => s.id)])];
 const savePrefs = () => localStorage.setItem("prefs", JSON.stringify(prefs));
 
 let toastTimer;
@@ -46,7 +62,8 @@ const open = async (id) => {
 };
 
 /* Construction : un panneau et un bouton de barre par service */
-SERVICES.forEach((s, i) => {
+const icon = (name) => `<svg aria-hidden="true"><use href="#i-${name}"/></svg>`;
+prefs.order.map(byId).forEach((s, i) => {
   const panel = document.createElement("button");
   panel.className = `panel ${s.id}`;
   panel.dataset.id = s.id;
@@ -62,7 +79,7 @@ SERVICES.forEach((s, i) => {
   const item = document.createElement("div");
   item.className = "rail-item";
   item.dataset.id = s.id;
-  item.innerHTML = `<button class="rail-button" title="${s.name} (Ctrl+${i + 1})" aria-label="${s.name}">${logo(s.id)}</button>
+  item.innerHTML = `<button class="rail-button" aria-label="${s.name}">${logo(s.id)}</button>
     <button class="rail-close" title="Fermer ${s.name}" aria-label="Fermer ${s.name}"><svg><use href="#i-close"/></svg></button>`;
   paint(item, s);
   item.children[0].onclick = () => open(s.id);
@@ -70,33 +87,168 @@ SERVICES.forEach((s, i) => {
   item.children[1].onclick = () => run("close_service", { id: s.id });
   $("rail").append(item);
 
-  const chip = document.createElement("button");
-  chip.className = "chip";
-  chip.dataset.id = s.id;
-  chip.innerHTML = `${logo(s.id)}${s.name}`;
-  paint(chip, s);
-  chip.onclick = () => toggleService(s.id);
-  $("chips").append(chip);
+  const row = document.createElement("div");
+  row.className = "service";
+  row.dataset.id = s.id;
+  row.innerHTML = `<span class="tile">${logo(s.id)}</span><b>${s.name}</b>
+    <button class="icon" data-act="up" aria-label="Monter ${s.name}" title="Monter">${icon("up")}</button>
+    <button class="icon" data-act="down" aria-label="Descendre ${s.name}" title="Descendre">${icon("down")}</button>
+    <button class="icon" data-act="mute" aria-label="Couper le son de ${s.name}" title="Couper le son">${icon("sound")}</button>
+    <select aria-label="Zoom de ${s.name}" title="Zoom">${[80, 90, 100, 110, 125, 150].map((z) => `<option value="${z}">${z} %</option>`).join("")}</select>
+    <input type="checkbox" role="switch" aria-label="Afficher ${s.name}" title="Afficher">`;
+  paint(row, s);
+  row.onclick = (e) => {
+    const act = e.target.closest("[data-act]")?.dataset.act;
+    if (act === "mute") setPage(s.id, { muted: !page(s.id).muted });
+    else if (act) move(s.id, act === "up" ? -1 : 1);
+  };
+  row.querySelector("select").onchange = (e) => setPage(s.id, { zoom: e.target.value / 100 });
+  row.querySelector("input").onchange = () => toggleService(s.id);
+  $("services").append(row);
 });
 
-const shown = () => SERVICES.filter((s) => !prefs.hidden.includes(s.id));
+const shown = () => prefs.order.map(byId).filter((s) => !prefs.hidden.includes(s.id));
 /* Le dernier service utilisé reste en avant, sauf s'il est masqué */
 const featured = () => (shown().find((s) => s.id === prefs.last) ?? shown()[0]).id;
 
+const glows = document.querySelectorAll(".glow");
+let widened, lit = 0;
 function widen(id) {
+  if (id === widened) return;
+  widened = id;
   for (const panel of $("wall").children) panel.classList.toggle("wide", panel.dataset.id === id);
-  $("glow").style.setProperty("--lamp", SERVICES.find((s) => s.id === id).brand);
+  // Deux lueurs en fondu enchaîné : seule leur opacité change.
+  glows[lit].classList.remove("on");
+  lit ^= 1;
+  glows[lit].style.setProperty("--lamp", byId(id).brand);
+  glows[lit].classList.add("on");
 }
 $("wall").onmouseleave = () => widen(featured());
 
 function toggleService(id) {
   const hidden = prefs.hidden.includes(id);
-  if (!hidden && shown().length === 1) return notify("Garde au moins un service affiché.");
-  prefs.hidden = hidden ? prefs.hidden.filter((h) => h !== id) : [...prefs.hidden, id];
+  if (!hidden && shown().length === 1) notify("Garde au moins un service affiché.");
+  else prefs.hidden = hidden ? prefs.hidden.filter((h) => h !== id) : [...prefs.hidden, id];
+  servicesChanged();
+}
+
+function move(id, step) {
+  const from = prefs.order.indexOf(id);
+  const to = from + step;
+  if (to < 0 || to >= prefs.order.length) return;
+  prefs.order.splice(to, 0, ...prefs.order.splice(from, 1));
+  servicesChanged();
+}
+
+/* Répercute l'ordre et la sélection partout : accueil, barre, raccourcis, listes de choix */
+function servicesChanged() {
+  savePrefs();
+  const focused = document.activeElement;
+  for (const parent of [$("wall"), $("rail"), $("services")]) {
+    const items = Object.fromEntries([...parent.children].map((el) => [el.dataset.id, el]));
+    prefs.order.forEach((id, i) => parent.children[i] !== items[id] && parent.insertBefore(items[id], parent.children[i]));
+  }
+  focused?.focus();
+  const options = (list) => list.map((s) => `<option value="${s.id}">${s.name}</option>`).join("");
+  const searchable = shown().filter((s) => s.search);
+  $("search").hidden = !searchable.length;
+  $("search-on").innerHTML = options(searchable);
+  $("search-on").value = searchable.some((s) => s.id === prefs.searchOn) ? prefs.searchOn : searchable[0]?.id;
+  $("start").replaceChildren(...[...$("start").children].slice(0, 2));
+  $("start").insertAdjacentHTML("beforeend", options(shown()));
+  if (![...$("start").options].some((o) => o.value === prefs.start)) prefs.start = "home";
+  $("start").value = prefs.start;
+  $("wall").classList.toggle("dense", shown().length > 8);
+  shown().forEach((s, i) => {
+    const button = $("rail").querySelector(`[data-id=${s.id}] .rail-button`);
+    button.title = i < 9 ? `${s.name} (Ctrl+${i + 1})` : s.name;
+  });
+  widen(featured());
+  render(state);
+  run("set_order", { ids: shown().map((s) => s.id) });
+}
+
+/* Zoom et son propres à chaque service */
+const page = (id) => ({ zoom: 1, muted: false, ...prefs.pages[id] });
+function setPage(id, change) {
+  prefs.pages[id] = { ...page(id), ...change };
   savePrefs();
   render(state);
-  widen(featured());
+  return run("set_page_options", { id, ...page(id) });
 }
+
+/* Ma liste : des pages gardées sur ce PC, rouvertes d'un clic */
+async function refreshStar() {
+  const url = active && (await invoke("current_page").catch(() => null));
+  $("star").disabled = !url;
+  $("star").ariaPressed = prefs.favorites.some((f) => f.url === url);
+  $("star").title = $("star").ariaPressed === "true" ? "Retirer de ma liste" : "Ajouter à ma liste";
+}
+$("star").onclick = async () => {
+  const id = active;
+  const url = await invoke("current_page").catch(() => null);
+  if (!url || id !== active) return;
+  const known = prefs.favorites.some((f) => f.url === url);
+  const title = (state.open[id]?.title ?? "").replace(/^\(\d+\)\s*/, "").replace(/\s*[-|–]\s*(YouTube|Twitch|Netflix|TikTok|Crunchyroll|ARTE.*)$/i, "");
+  prefs.favorites = known
+    ? prefs.favorites.filter((f) => f.url !== url)
+    : [{ id, url, title: title || byId(id).name }, ...prefs.favorites].slice(0, 40);
+  savePrefs();
+  renderFavorites();
+  refreshStar();
+};
+function renderFavorites() {
+  $("favorites").hidden = !prefs.favorites.length;
+  $("favorites").replaceChildren(...prefs.favorites.filter((f) => byId(f.id)).map((f) => {
+    const item = document.createElement("div");
+    item.className = "favorite";
+    item.innerHTML = `<button>${logo(f.id)}<span></span></button><button aria-label="Retirer de ma liste" title="Retirer de ma liste">${icon("close")}</button>`;
+    item.querySelector("span").textContent = f.title; // texte venu d'un site : jamais en HTML
+    item.children[0].title = `${f.title} (${byId(f.id).name})`;
+    paint(item, byId(f.id));
+    item.children[0].onclick = async () => {
+      await adblockReady;
+      run("open_page", { id: f.id, url: f.url });
+    };
+    item.children[1].onclick = () => {
+      prefs.favorites = prefs.favorites.filter((other) => other !== f);
+      savePrefs();
+      renderFavorites();
+    };
+    return item;
+  }));
+}
+
+$("search").onsubmit = async (e) => {
+  e.preventDefault();
+  const query = $("query").value.trim();
+  if (!query) return $("query").focus();
+  await adblockReady;
+  await run("search_service", { id: $("search-on").value, query });
+  $("query").value = "";
+};
+$("search-on").onchange = (e) => {
+  prefs.searchOn = e.target.value;
+  savePrefs();
+};
+async function focusSearch() {
+  await show("home");
+  $("query").focus();
+}
+
+/* Mini-lecteur et minuteur */
+const toggleMini = () =>
+  active ? run("set_mini", { enabled: !state.mini, corner: prefs.corner }) : notify("Ouvre d'abord un service.");
+$("mini").onclick = toggleMini;
+$("mute").onclick = () => active && setPage(active, { muted: !page(active).muted });
+$("timer").onchange = (e) => run("set_timer", { minutes: +e.target.value });
+function renderTimer() {
+  const left = state.timer_end ? Math.max(1, Math.ceil((state.timer_end - Date.now()) / 60000)) : 0;
+  $("timer-box").classList.toggle("on", !!left);
+  $("timer-left").textContent = left ? `${left} min` : "";
+  if (!left) $("timer").value = "0";
+}
+
 $("wall").onkeydown = (e) => {
   const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
   const panels = [...$("wall").children].filter((p) => !p.hidden);
@@ -106,10 +258,11 @@ $("wall").onkeydown = (e) => {
 /* Affichage de l'état envoyé par Rust */
 let active = null;
 let view = "home"; // ou "settings", quand aucun service n'est affiché
-let state = { active: null, open: {} };
+let state = { active: null, open: {}, mini: false, timer_end: null };
+let starKey;
 function render(next) {
   state = next;
-  const service = SERVICES.find((s) => s.id === state.active);
+  const service = byId(state.active);
   const tab = state.open[state.active];
   if (service && service.id !== prefs.last) {
     prefs.last = service.id;
@@ -127,6 +280,22 @@ function render(next) {
       document.documentElement.style.setProperty("--accent", service.brand);
     }
   }
+  $("splash").classList.toggle("opening", !!tab?.loading);
+  document.body.classList.toggle("mini", state.mini);
+  $("mini").hidden = $("mute").hidden = !service;
+  $("mini").title = state.mini ? "Revenir à la grande fenêtre (Ctrl+M)" : "Mini-lecteur (Ctrl+M)";
+  if (service) {
+    const { muted } = page(service.id);
+    $("mute").ariaPressed = muted;
+    $("mute").title = muted ? "Remettre le son de ce service" : "Couper le son de ce service";
+    $("mute").querySelector("use").setAttribute("href", muted ? "#i-muted" : "#i-sound");
+  }
+  renderTimer();
+  const key = `${state.active} ${tab?.title} ${tab?.loading}`;
+  if (key !== starKey) {
+    starKey = key;
+    refreshStar();
+  }
   $("home-view").hidden = !!service || view !== "home";
   $("settings").hidden = !!service || view !== "settings";
   $("splash").hidden = !service;
@@ -138,6 +307,7 @@ function render(next) {
   for (const item of $("rail").children) {
     item.classList.toggle("running", item.dataset.id in state.open);
     item.classList.toggle("active", item.dataset.id === state.active);
+    item.classList.toggle("audible", !!state.open[item.dataset.id]?.audible);
     item.hidden = prefs.hidden.includes(item.dataset.id) && !(item.dataset.id in state.open);
   }
   for (const panel of $("wall").children) {
@@ -146,7 +316,17 @@ function render(next) {
     panel.classList.toggle("running", running);
     panel.hidden = prefs.hidden.includes(panel.dataset.id);
   }
-  for (const chip of $("chips").children) chip.ariaPressed = !prefs.hidden.includes(chip.dataset.id);
+  if (view !== "settings") return;
+  for (const row of $("services").children) {
+    const { zoom, muted } = page(row.dataset.id);
+    const visible = !prefs.hidden.includes(row.dataset.id);
+    row.classList.toggle("off", !visible);
+    row.querySelector("input").checked = visible;
+    row.querySelector("select").value = Math.round(zoom * 100);
+    const mute = row.querySelector("[data-act=mute]");
+    mute.ariaPressed = muted;
+    mute.querySelector("use").setAttribute("href", muted ? "#i-muted" : "#i-sound");
+  }
 }
 
 /* Commandes */
@@ -200,7 +380,14 @@ bindSwitch("adblock", applyAdblock);
 bindSwitch("quality", applyQuality);
 bindSwitch("pause", applyPause);
 bindSwitch("ontop", applyOnTop);
-bindSwitch("resume");
+bindSwitch("sleep", () => run("set_sleep", { enabled: prefs.sleep }));
+for (const id of ["start", "corner"]) {
+  $(id).onchange = (e) => {
+    prefs[id] = e.target.value;
+    savePrefs();
+  };
+}
+$("corner").value = prefs.corner;
 
 // Windows garde ce réglage : on relit toujours son état réel.
 const readAutostart = async () => ($("autostart").checked = await invoke("get_autostart").catch(() => false));
@@ -216,12 +403,14 @@ addEventListener("keydown", (e) => {
     e.preventDefault();
     if (!e.repeat) run("toggle_fullscreen");
   } else if (e.ctrlKey && !e.altKey && !e.shiftKey) {
-    const service = SERVICES[/^Digit([1-9])$/.exec(e.code)?.[1] - 1];
+    const service = shown()[/^Digit([1-9])$/.exec(e.code)?.[1] - 1];
     const key = e.key.toLowerCase();
-    if (!service && !["h", "w", "r"].includes(key)) return;
+    if (!service && !["h", "w", "r", "k", "m"].includes(key)) return;
     e.preventDefault();
     if (service) open(service.id);
     else if (key === "h") show("home");
+    else if (key === "k") focusSearch();
+    else if (key === "m") toggleMini();
     else if (key === "w" && active) run("close_service", { id: active });
   }
 });
@@ -235,7 +424,10 @@ function tick() {
   $("clock").textContent = `${day}, ${now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`;
 }
 tick();
-setInterval(tick, 5000);
+setInterval(() => {
+  tick();
+  renderTimer();
+}, 5000);
 
 async function checkUpdate() {
   let version;
@@ -265,15 +457,26 @@ $("update-install").onclick = async () => {
 };
 
 (async () => {
-  widen(featured());
-  render(state);
+  document.body.classList.add("opening");
+  renderFavorites();
   applyAdblock(); // avant tout : open() attend le bloqueur
+  servicesChanged();
+  const ready = Promise.all([
+    applyQuality(),
+    applyPause(),
+    run("set_sleep", { enabled: prefs.sleep }),
+    ...Object.keys(prefs.pages).filter(byId).map((id) => run("set_page_options", { id, ...page(id) })),
+    listen("state", (e) => render(e.payload)),
+    listen("shortcut", (e) => (e.payload === "mini" ? toggleMini() : focusSearch())),
+  ]);
   await applyTheme();
   await invoke("ui_ready");
-  await Promise.all([applyQuality(), applyPause(), applyOnTop(), readAutostart()]);
-  await listen("state", (e) => render(e.payload));
+  setTimeout(() => document.body.classList.remove("opening"), 1200);
+  await ready;
   render(await invoke("get_state"));
+  if (prefs.start !== "home" && !active) open(prefs.start === "last" ? featured() : prefs.start);
+  applyOnTop();
+  readAutostart();
   $("version").textContent = `Version ${await window.__TAURI__.app.getVersion()}`;
-  if (prefs.resume && !active) open(prefs.last);
-  checkUpdate();
+  setTimeout(checkUpdate, 2500);
 })();

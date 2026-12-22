@@ -6,6 +6,12 @@ mod services;
 #[cfg(windows)]
 mod shortcuts;
 #[cfg(windows)]
+mod sleep;
+#[cfg(windows)]
+mod sound;
+mod mini;
+mod timer;
+#[cfg(windows)]
 mod theme;
 
 use std::collections::BTreeMap;
@@ -37,13 +43,20 @@ fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
-#[derive(Clone, Default, Serialize)]
+#[derive(Clone, Default, PartialEq, Serialize)]
 struct Tab {
     loading: bool,
     title: String,
+    audible: bool,
 }
 
-#[derive(Clone, Default, Serialize)]
+#[derive(Clone, Copy, PartialEq)]
+struct PageOptions {
+    zoom: f64,
+    muted: bool,
+}
+
+#[derive(Clone, Default, PartialEq, Serialize)]
 struct Snapshot {
     active: Option<String>,
     open: BTreeMap<String, Tab>,
@@ -57,6 +70,21 @@ struct Snapshot {
     light: bool,
     #[serde(skip)]
     theme: String,
+    #[serde(skip)]
+    sleep: bool,
+    #[serde(skip)]
+    on_top: bool,
+    /// Services affichés, dans l'ordre choisi : Ctrl+1 ouvre le premier.
+    #[serde(skip)]
+    order: Vec<&'static str>,
+    #[serde(skip)]
+    pages: BTreeMap<String, PageOptions>,
+    mini: bool,
+    /// Fin du minuteur de veille, en millisecondes depuis 1970.
+    timer_end: Option<u64>,
+    /// Nombre de fois où chaque service a été quitté : annule les mises en veille périmées.
+    #[serde(skip)]
+    departures: BTreeMap<String, u64>,
 }
 
 #[derive(Default)]
@@ -64,6 +92,7 @@ struct Shell {
     state: Mutex<Snapshot>,
     /// Sérialise ouvertures et fermetures. Ne jamais le prendre depuis le thread principal.
     switching: Mutex<()>,
+    before_mini: Mutex<Option<mini::Geometry>>,
 }
 
 impl Shell {
@@ -82,7 +111,11 @@ fn update(app: &AppHandle, change: impl FnOnce(&mut Snapshot)) {
     let shell = app.state::<Shell>();
     let snapshot = {
         let mut state = shell.state.lock().unwrap();
+        let before = state.clone();
         change(&mut state);
+        if *state == before {
+            return;
+        }
         state.clone()
     };
     let _ = app.emit_to("main", "state", snapshot);
@@ -99,9 +132,13 @@ fn service_bounds(window: &Window) -> Result<Rect> {
         return Ok(Rect { position: PhysicalPosition::new(0, 0).into(), size: size.into() });
     }
     let scale = window.scale_factor().map_err(err)?;
-    let inset = if window.is_maximized().map_err(err)? { 0.0 } else { INSET };
-    let origin: PhysicalPosition<i32> = LogicalPosition::new(RAIL, TITLEBAR).to_physical(scale);
-    let margin: PhysicalSize<u32> = LogicalSize::new(RAIL + inset, TITLEBAR + inset).to_physical(scale);
+    let (left, top, inset) = if window.state::<Shell>().snapshot().mini {
+        (mini::BORDER, mini::BAR, mini::BORDER)
+    } else {
+        (RAIL, TITLEBAR, if window.is_maximized().map_err(err)? { 0.0 } else { INSET })
+    };
+    let origin: PhysicalPosition<i32> = LogicalPosition::new(left, top).to_physical(scale);
+    let margin: PhysicalSize<u32> = LogicalSize::new(left + inset, top + inset).to_physical(scale);
     let size = PhysicalSize::new(
         size.width.saturating_sub(margin.width).max(1),
         size.height.saturating_sub(margin.height).max(1),
@@ -118,9 +155,8 @@ fn layout(app: &AppHandle) {
     }
 }
 
-fn create_service(app: &AppHandle, service: &'static Service) -> Result {
+fn create_service(app: &AppHandle, service: &'static Service, url: Url) -> Result {
     let window = main_window(app)?;
-    let url = Url::parse(service.url).map_err(err)?;
     let popup_app = app.clone();
     let options = app.state::<Shell>().snapshot();
 
@@ -137,6 +173,9 @@ fn create_service(app: &AppHandle, service: &'static Service) -> Result {
                     tab.loading = loading;
                 }
             });
+            if !loading && webview.state::<Shell>().snapshot().mini {
+                mini::frame_player(webview.app_handle(), service.id, true);
+            }
         })
         .on_document_title_changed(move |webview, title| {
             update(webview.app_handle(), |s| {
@@ -176,52 +215,88 @@ fn create_service(app: &AppHandle, service: &'static Service) -> Result {
     #[cfg(windows)]
     {
         shortcuts::attach(&webview);
+        sound::attach(&webview, service.id);
         // Créer une vue remet le profil sur le thème de la fenêtre.
         theme::apply(app, &options.theme)?;
+        apply_page_options(app, service.id);
     }
     #[cfg(not(windows))]
     let _ = webview;
     Ok(())
 }
 
-/// Masque le service affiché, et met ses vidéos en pause si demandé.
-fn leave_active(app: &AppHandle) {
-    let state = app.state::<Shell>().snapshot();
-    if let Some(webview) = state.active.and_then(|id| app.get_webview(&id)) {
-        if state.pause_on_switch {
-            let _ = webview.eval(PAUSE_JS);
-        }
-        let _ = webview.hide();
+fn apply_page_options(app: &AppHandle, id: &str) {
+    let options = app.state::<Shell>().snapshot().pages.get(id).copied();
+    if let (Some(webview), Some(options)) = (app.get_webview(id), options) {
+        let _ = webview.set_zoom(options.zoom);
+        #[cfg(windows)]
+        sound::set_muted(&webview, options.muted);
     }
 }
 
+/// Masque un service, met ses vidéos en pause si demandé, puis prévoit sa mise en veille.
+fn leave(app: &AppHandle, id: &str) {
+    let Some(webview) = app.get_webview(id) else { return };
+    if app.state::<Shell>().snapshot().pause_on_switch {
+        let _ = webview.eval(PAUSE_JS);
+    }
+    let departure = {
+        let shell = app.state::<Shell>();
+        let mut state = shell.state.lock().unwrap();
+        let count = state.departures.entry(id.into()).or_default();
+        *count += 1;
+        *count
+    };
+    let _ = webview.hide();
+    #[cfg(windows)]
+    sleep::schedule(app, id, departure);
+}
+
 fn do_open(app: &AppHandle, id: &str) -> Result {
+    do_open_page(app, id, None)
+}
+
+/// Affiche un service, sur la page demandée ou là où il en était.
+fn do_open_page(app: &AppHandle, id: &str, page: Option<Url>) -> Result {
     let service = services::find(id).ok_or("service inconnu")?;
     let shell = app.state::<Shell>();
     let _guard = shell.switching.lock().unwrap();
 
-    if shell.snapshot().active.as_deref() != Some(service.id) {
-        leave_active(app);
+    let previous = shell.snapshot().active;
+    if previous.as_deref() != Some(service.id) {
         update(app, |s| {
             s.active = Some(service.id.into());
-            s.open.entry(service.id.into()).or_insert(Tab { loading: true, title: String::new() });
+            s.open.entry(service.id.into()).or_insert(Tab { loading: true, ..Default::default() });
         });
-        if app.get_webview(service.id).is_none() {
-            if let Err(e) = create_service(app, service) {
+    }
+    match (app.get_webview(service.id), page) {
+        (Some(webview), Some(page)) => webview.navigate(page).map_err(err)?,
+        (Some(_), None) => {}
+        (None, page) => {
+            let url = page.map_or_else(|| Url::parse(service.url).map_err(err), Ok)?;
+            if let Err(e) = create_service(app, service, url) {
                 update(app, |s| {
-                    s.active = None;
+                    s.active = previous;
                     s.open.remove(service.id);
                 });
                 return Err(e);
             }
         }
-        layout(app);
     }
-    if let Some(webview) = app.get_webview(service.id) {
-        webview.show().map_err(err)?;
-        webview.set_focus().map_err(err)?;
-    }
-    Ok(())
+    // D'un bloc sur le thread principal, le nouveau service d'abord : l'accueil n'apparaît pas entre les deux.
+    let handle = app.clone();
+    app.run_on_main_thread(move || {
+        layout(&handle);
+        if let Some(webview) = handle.get_webview(service.id) {
+            let _ = webview.show();
+            let _ = webview.set_focus();
+            mini::frame_player(&handle, service.id, handle.state::<Shell>().snapshot().mini);
+        }
+        if let Some(id) = previous.filter(|id| id != service.id) {
+            leave(&handle, &id);
+        }
+    })
+    .map_err(err)
 }
 
 fn do_home(app: &AppHandle) -> Result {
@@ -235,7 +310,10 @@ fn show_home(app: &AppHandle) -> Result {
     if window.is_fullscreen().map_err(err)? {
         window.set_fullscreen(false).map_err(err)?;
     }
-    leave_active(app);
+    mini::leave(app)?;
+    if let Some(id) = app.state::<Shell>().snapshot().active {
+        leave(app, &id);
+    }
     update(app, |s| s.active = None);
     app.get_webview("main").ok_or("interface introuvable")?.set_focus().map_err(err)
 }
@@ -307,6 +385,60 @@ async fn toggle_fullscreen(app: AppHandle) -> Result {
 }
 
 #[tauri::command]
+async fn search_service(app: AppHandle, id: String, query: String) -> Result {
+    let service = services::find(&id).ok_or("service inconnu")?;
+    let url = services::search_url(service, &query).ok_or("recherche impossible sur ce service")?;
+    do_open_page(&app, &id, Some(url))
+}
+
+#[tauri::command]
+async fn open_page(app: AppHandle, id: String, url: String) -> Result {
+    let service = services::find(&id).ok_or("service inconnu")?;
+    let url = services::own_page(service, &url).ok_or("adresse refusée")?;
+    do_open_page(&app, &id, Some(url))
+}
+
+/// Adresse de la page affichée, si elle peut devenir un favori.
+#[tauri::command]
+async fn current_page(app: AppHandle) -> Result<Option<String>> {
+    let Some(id) = app.state::<Shell>().snapshot().active else { return Ok(None) };
+    let service = services::find(&id).ok_or("service inconnu")?;
+    let url = app.get_webview(&id).ok_or("service fermé")?.url().map_err(err)?;
+    Ok(services::own_page(service, url.as_str()).map(String::from))
+}
+
+#[tauri::command]
+async fn set_page_options(app: AppHandle, id: String, zoom: f64, muted: bool) -> Result {
+    let service = services::find(&id).ok_or("service inconnu")?;
+    let options = PageOptions { zoom: zoom.clamp(0.5, 2.0), muted };
+    app.state::<Shell>().state.lock().unwrap().pages.insert(id, options);
+    apply_page_options(&app, service.id);
+    Ok(())
+}
+
+#[tauri::command]
+fn set_order(shell: State<'_, Shell>, ids: Vec<String>) {
+    let order = ids.iter().filter_map(|id| services::find(id)).map(|s| s.id).collect();
+    shell.state.lock().unwrap().order = order;
+}
+
+#[tauri::command]
+async fn set_mini(app: AppHandle, enabled: bool, corner: String) -> Result {
+    if enabled { mini::enter(&app, &corner) } else { mini::leave(&app) }
+}
+
+/// Zéro minute annule le minuteur.
+#[tauri::command]
+fn set_timer(app: AppHandle, minutes: u64) {
+    timer::set(&app, minutes);
+}
+
+#[tauri::command]
+fn set_sleep(shell: State<'_, Shell>, enabled: bool) {
+    shell.state.lock().unwrap().sleep = enabled;
+}
+
+#[tauri::command]
 fn set_pause_on_switch(shell: State<'_, Shell>, enabled: bool) {
     shell.state.lock().unwrap().pause_on_switch = enabled;
 }
@@ -368,6 +500,7 @@ async fn set_max_quality(app: AppHandle, enabled: bool) -> Result {
 
 #[tauri::command]
 async fn set_always_on_top(app: AppHandle, enabled: bool) -> Result {
+    app.state::<Shell>().state.lock().unwrap().on_top = enabled;
     main_window(&app)?.set_always_on_top(enabled).map_err(err)
 }
 
@@ -430,6 +563,14 @@ fn main() {
             navigate,
             toggle_fullscreen,
             set_pause_on_switch,
+            set_sleep,
+            search_service,
+            open_page,
+            current_page,
+            set_page_options,
+            set_order,
+            set_mini,
+            set_timer,
             set_adblock,
             set_theme,
             set_max_quality,
@@ -450,7 +591,18 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| match event {
+            // Réduire la fenêtre annonce une taille nulle : ne pas écraser la page du service.
+            WindowEvent::Resized(size) if size.width == 0 || size.height == 0 => {}
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => layout(window.app_handle()),
+            // Quitter en mini-lecteur : retrouver d'abord la vraie taille, qui sera mémorisée.
+            WindowEvent::CloseRequested { api, .. } if window.state::<Shell>().snapshot().mini => {
+                api.prevent_close();
+                let app = window.app_handle().clone();
+                std::thread::spawn(move || {
+                    let _ = mini::leave(&app);
+                    let _ = main_window(&app).map(|w| w.close());
+                });
+            }
             // Quitter en plein écran ne doit pas mémoriser la taille de l'écran entier.
             WindowEvent::CloseRequested { .. } if window.is_fullscreen().unwrap_or(false) => {
                 let _ = window.set_fullscreen(false);

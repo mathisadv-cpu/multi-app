@@ -5,17 +5,90 @@ pub struct Service {
     pub url: &'static str,
     /// Domaines du service : un lien « nouvel onglet » vers eux reste dans l'app.
     pub domains: &'static [&'static str],
+    /// Page de recherche et nom du paramètre (vide : la recherche fait partie du chemin).
+    pub search: Option<(&'static str, &'static str)>,
 }
 
-/// L'ordre définit aussi les raccourcis Ctrl+1 à Ctrl+7.
+/// Même liste que SERVICES dans ui/app.js.
 pub const SERVICES: &[Service] = &[
-    Service { id: "youtube", url: "https://www.youtube.com/", domains: &["youtube.com", "youtu.be"] },
-    Service { id: "netflix", url: "https://www.netflix.com/browse", domains: &["netflix.com"] },
-    Service { id: "crunchyroll", url: "https://www.crunchyroll.com/fr/", domains: &["crunchyroll.com"] },
-    Service { id: "disney", url: "https://www.disneyplus.com/fr-fr/home", domains: &["disneyplus.com"] },
-    Service { id: "prime", url: "https://www.primevideo.com/", domains: &["primevideo.com", "amazon.fr", "amazon.com"] },
-    Service { id: "tiktok", url: "https://www.tiktok.com/", domains: &["tiktok.com"] },
-    Service { id: "twitch", url: "https://www.twitch.tv/", domains: &["twitch.tv"] },
+    Service {
+        id: "youtube",
+        url: "https://www.youtube.com/",
+        domains: &["youtube.com", "youtu.be"],
+        search: Some(("https://www.youtube.com/results", "search_query")),
+    },
+    Service {
+        id: "netflix",
+        url: "https://www.netflix.com/browse",
+        domains: &["netflix.com"],
+        search: Some(("https://www.netflix.com/search", "q")),
+    },
+    Service {
+        id: "crunchyroll",
+        url: "https://www.crunchyroll.com/fr/",
+        domains: &["crunchyroll.com"],
+        search: Some(("https://www.crunchyroll.com/fr/search", "q")),
+    },
+    Service {
+        id: "disney",
+        url: "https://www.disneyplus.com/fr-fr/home",
+        domains: &["disneyplus.com"],
+        search: None,
+    },
+    Service {
+        id: "prime",
+        url: "https://www.primevideo.com/",
+        domains: &["primevideo.com", "amazon.fr", "amazon.com"],
+        search: Some(("https://www.primevideo.com/search", "phrase")),
+    },
+    Service {
+        id: "tiktok",
+        url: "https://www.tiktok.com/",
+        domains: &["tiktok.com"],
+        search: Some(("https://www.tiktok.com/search", "q")),
+    },
+    Service {
+        id: "twitch",
+        url: "https://www.twitch.tv/",
+        domains: &["twitch.tv"],
+        search: Some(("https://www.twitch.tv/search", "term")),
+    },
+    Service {
+        id: "adn",
+        url: "https://animationdigitalnetwork.com/",
+        domains: &["animationdigitalnetwork.com", "animationdigitalnetwork.fr"],
+        search: None,
+    },
+    Service {
+        id: "arte",
+        url: "https://www.arte.tv/fr/",
+        domains: &["arte.tv"],
+        search: Some(("https://www.arte.tv/fr/search/", "q")),
+    },
+    Service {
+        id: "francetv",
+        url: "https://www.france.tv/",
+        domains: &["france.tv", "francetelevisions.fr"],
+        search: Some(("https://www.france.tv/recherche/", "q")),
+    },
+    Service {
+        id: "hbomax",
+        url: "https://www.hbomax.com/fr/fr",
+        domains: &["hbomax.com", "max.com"],
+        search: None,
+    },
+    Service {
+        id: "canal",
+        url: "https://www.canalplus.com/",
+        domains: &["canalplus.com", "canal-plus.com"],
+        search: None,
+    },
+    Service {
+        id: "spotify",
+        url: "https://open.spotify.com/",
+        domains: &["spotify.com"],
+        search: Some(("https://open.spotify.com/search/", "")),
+    },
 ];
 
 /// Pages de connexion tierces : elles doivent s'ouvrir dans une vraie popup
@@ -40,6 +113,26 @@ fn host_in(url: &Url, domains: &[&str]) -> bool {
             .iter()
             .any(|d| host == *d || host.strip_suffix(d).is_some_and(|rest| rest.ends_with('.')))
     })
+}
+
+/// Adresse des résultats de recherche. Le texte est encodé, jamais collé tel quel.
+pub fn search_url(service: &Service, query: &str) -> Option<Url> {
+    let query: String = query.trim().chars().take(200).collect();
+    let (base, param) = service.search.filter(|_| !query.is_empty())?;
+    let mut url = Url::parse(base).ok()?;
+    if param.is_empty() {
+        url.path_segments_mut().ok()?.pop_if_empty().push(&query);
+    } else {
+        url.query_pairs_mut().append_pair(param, &query);
+    }
+    Some(url)
+}
+
+/// Un favori ne peut rouvrir qu'une page https de son propre service.
+pub fn own_page(service: &Service, url: &str) -> Option<Url> {
+    let url = Url::parse(url).ok()?;
+    let plain = url.scheme() == "https" && url.username().is_empty() && url.password().is_none();
+    (plain && host_in(&url, service.domains)).then_some(url)
 }
 
 #[derive(Debug, PartialEq)]
@@ -77,6 +170,29 @@ mod tests {
         for s in SERVICES {
             assert!(host_in(&Url::parse(s.url).unwrap(), s.domains), "{}", s.id);
         }
+    }
+
+    #[test]
+    fn searches_are_encoded() {
+        let search = |id, q| search_url(find(id).unwrap(), q).map(String::from);
+        assert_eq!(search("youtube", " l'été & #1 ").unwrap(), "https://www.youtube.com/results?search_query=l%27%C3%A9t%C3%A9+%26+%231");
+        assert_eq!(search("spotify", "ac/dc ?").unwrap(), "https://open.spotify.com/search/ac%2Fdc%20%3F");
+        assert_eq!(search("youtube", "   "), None);
+        assert_eq!(search("disney", "loki"), None);
+        for s in SERVICES.iter().filter(|s| s.search.is_some()) {
+            assert!(own_page(s, search_url(s, "a").unwrap().as_str()).is_some(), "{}", s.id);
+        }
+    }
+
+    #[test]
+    fn favorites_stay_on_their_service() {
+        let page = |url| own_page(find("youtube").unwrap(), url).is_some();
+        assert!(page("https://www.youtube.com/watch?v=abc"));
+        assert!(!page("http://www.youtube.com/watch?v=abc"));
+        assert!(!page("https://evil.com/youtube.com"));
+        assert!(!page("https://www.youtube.com@evil.com/"));
+        assert!(!page("https://user:x@www.youtube.com/"));
+        assert!(!page("javascript:alert(1)"));
     }
 
     #[test]

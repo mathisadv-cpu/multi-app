@@ -1,6 +1,6 @@
 //! Raccourcis clavier actifs même quand un service a le focus.
 
-use tauri::{AppHandle, Manager, Webview};
+use tauri::{AppHandle, Emitter, Manager, Webview};
 use webview2_com::{
     AcceleratorKeyPressedEventHandler,
     Microsoft::Web::WebView2::Win32::{
@@ -9,10 +9,12 @@ use webview2_com::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_F11, VK_MENU, VK_SHIFT};
 
-use crate::{do_close, do_fullscreen, do_home, do_open, services::SERVICES, Shell};
+use crate::{do_close, do_fullscreen, do_home, do_open, Shell};
 
 enum Shortcut {
-    Open(&'static str),
+    Open(usize),
+    Search,
+    Mini,
     Home,
     Close,
     Fullscreen,
@@ -21,7 +23,9 @@ enum Shortcut {
 fn parse(key: u32, ctrl: bool, other: bool) -> Option<Shortcut> {
     match (key, ctrl, other) {
         (k, false, false) if k == VK_F11.0 as u32 => Some(Shortcut::Fullscreen),
-        (0x31..=0x39, true, false) => SERVICES.get((key - 0x31) as usize).map(|s| Shortcut::Open(s.id)),
+        (0x31..=0x39, true, false) => Some(Shortcut::Open((key - 0x31) as usize)),
+        (0x4B, true, false) => Some(Shortcut::Search), // Ctrl+K
+        (0x4D, true, false) => Some(Shortcut::Mini),   // Ctrl+M
         (0x48, true, false) => Some(Shortcut::Home),  // Ctrl+H
         (0x57, true, false) => Some(Shortcut::Close), // Ctrl+W
         _ => None,
@@ -30,7 +34,13 @@ fn parse(key: u32, ctrl: bool, other: bool) -> Option<Shortcut> {
 
 fn run(app: &AppHandle, shortcut: Shortcut) {
     let _ = match shortcut {
-        Shortcut::Open(id) => do_open(app, id),
+        Shortcut::Open(index) => match app.state::<Shell>().snapshot().order.get(index) {
+            Some(id) => do_open(app, id),
+            None => Ok(()),
+        },
+        // L'interface connaît la suite : champ de recherche, coin choisi pour le mini-lecteur.
+        Shortcut::Search => do_home(app).map(|()| drop(app.emit_to("main", "shortcut", "search"))),
+        Shortcut::Mini => app.emit_to("main", "shortcut", "mini").map_err(crate::err),
         Shortcut::Home => do_home(app),
         Shortcut::Fullscreen => do_fullscreen(app),
         Shortcut::Close => match app.state::<Shell>().snapshot().active {

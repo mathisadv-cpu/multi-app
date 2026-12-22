@@ -14,8 +14,13 @@
 
 ## Ce que fait l'app
 
-- **Tout au même endroit** : chaque service s'ouvre dans la fenêtre de l'app, sans passer par ton navigateur.
-- **Changement rapide** : un clic ou un raccourci suffit, et la vidéo se met en pause quand tu changes de service.
+- **Tout au même endroit** : chaque service s'ouvre dans la fenêtre de l'app, sans passer par ton navigateur. ADN, Arte, France TV, HBO Max, Canal+ et Spotify s'ajoutent depuis les réglages.
+- **Recherche** : `Ctrl` + `K`, un titre, et les résultats s'ouvrent sur le service choisi.
+- **Mini-lecteur** : la vidéo continue dans un coin de l'écran, au-dessus des autres fenêtres.
+- **Ma liste** : l'étoile garde une page, à retrouver sur l'accueil.
+- **Minuteur de veille** : tout se met en pause à l'heure choisie.
+- **Changement rapide** : un clic ou un raccourci suffit, et la vidéo se met en pause quand tu changes de service. Les services en arrière-plan passent en veille.
+- **À ton goût** : ordre des services, zoom et son de chacun, page de démarrage.
 - **Belle qualité** : décodage matériel et meilleure définition demandée automatiquement sur YouTube et Twitch.
 - **Bloqueur de publicités intégré** : il se coupe en un clic dans les réglages.
 - **Thème clair, sombre ou comme Windows**.
@@ -45,7 +50,9 @@ Il faut Windows 10 ou 11 en 64 bits. L'app a été testée sur Windows 11.
 
 | Touches | Action |
 |---|---|
-| `Ctrl` + `1` à `7` | Ouvrir un service |
+| `Ctrl` + `1` à `9` | Ouvrir un service |
+| `Ctrl` + `K` | Chercher |
+| `Ctrl` + `M` | Mini-lecteur |
 | `Ctrl` + `H` | Accueil |
 | `Ctrl` + `W` | Fermer le service affiché |
 | `F11` | Plein écran |

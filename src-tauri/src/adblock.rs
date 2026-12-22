@@ -8,7 +8,7 @@ use webview2_com::{
     BrowserExtensionEnableCompletedHandler, Microsoft::Web::WebView2::Win32::*,
     ProfileAddBrowserExtensionCompletedHandler, ProfileGetBrowserExtensionsCompletedHandler,
 };
-use windows::core::{Interface, HSTRING, PWSTR};
+use windows::core::{Interface, BOOL, HSTRING, PWSTR};
 
 use crate::{err, Result};
 
@@ -122,6 +122,12 @@ fn install(profile: &ICoreWebView2Profile7, source: &HSTRING, done: Done) -> win
 }
 
 fn enable(extension: &ICoreWebView2BrowserExtension, enabled: bool, done: Done) -> windows::core::Result<()> {
+    let mut current = BOOL(0);
+    unsafe { extension.IsEnabled(&mut current)? };
+    if current.as_bool() == enabled {
+        let _ = done.send(Ok(()));
+        return Ok(());
+    }
     let handler = BrowserExtensionEnableCompletedHandler::create(Box::new(move |status| {
         let _ = done.send(status);
         Ok(())
