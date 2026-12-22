@@ -4,7 +4,7 @@
 
 # Multi App
 
-**YouTube, Netflix, Crunchyroll, Disney+, Prime Video, TikTok et Twitch dans une seule application Windows.**
+**YouTube, Netflix, Crunchyroll, Disney+, Prime Video, TikTok et Twitch dans une seule application Windows, codée en Rust.**
 
 [**Télécharger la dernière version**](https://github.com/mathisadv-cpu/multi-app/releases/latest)
 
@@ -24,6 +24,10 @@
 | Thème clair | Réglages |
 |---|---|
 | <img src="docs/accueil-clair.png" alt="Accueil en thème clair"> | <img src="docs/reglages.png" alt="Page de réglages"> |
+
+## Codée en Rust
+
+Le cœur de l'app est écrit en **Rust** avec [Tauri 2](https://tauri.app) : fenêtres, services, raccourcis, bloqueur et mises à jour. L'interface est en HTML, CSS et JavaScript, sans framework. L'affichage passe par WebView2, déjà présent dans Windows, ce qui garde l'installateur sous les 10 Mo.
 
 ## Installation
 
@@ -53,10 +57,12 @@ Il faut Windows 10 ou 11 en 64 bits. L'app a été testée sur Windows 11.
 
 ## Composants utilisés
 
-- [Tauri](https://tauri.app) (Rust) et Microsoft WebView2
+- [Rust](https://www.rust-lang.org), [Tauri 2](https://tauri.app) et Microsoft WebView2
 - [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home), licence GPLv3, non modifié
 - [TwitchAdSolutions](https://github.com/pixeltris/TwitchAdSolutions), licence MIT
 
 ---
+
+Créée par [mathisadv-cpu](https://github.com/mathisadv-cpu) avec [Claude Code](https://claude.com/claude-code).
 
 Projet personnel non officiel, sans lien avec les services cités. Les noms et logos appartiennent à leurs propriétaires.
