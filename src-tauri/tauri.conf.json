@@ -1,0 +1,70 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Multi App",
+  "version": "1.2.0",
+  "identifier": "fr.multiapp.desktop",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Multi App",
+        "width": 1320,
+        "height": 820,
+        "minWidth": 940,
+        "minHeight": 580,
+        "center": true,
+        "decorations": false,
+        "shadow": true,
+        "backgroundColor": "#15101c",
+        "browserExtensionsEnabled": true,
+        "visible": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "publisher": "Multi App",
+    "category": "Entertainment",
+    "shortDescription": "Tous tes services de streaming dans une seule application",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "French"
+        ],
+        "installerIcon": "icons/icon.ico"
+      }
+    },
+    "resources": {
+      "ublock": "ublock"
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDcwM0NEOTMxNkQxRjNFRUEKUldUcVBoOXRNZGs4Y0pNU2Rzdk51R1dTSHB0SjhiWEhVU3A3T1NncXppYVZPVUcwc3NsRjdyTGQK",
+      "endpoints": [
+        "https://github.com/mathisadv-cpu/multi-app/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}

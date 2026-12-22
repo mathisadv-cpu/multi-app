@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Multi App</title>
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <svg hidden>
+    <symbol id="logo-youtube" viewBox="0 0 24 24"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></symbol>
+    <symbol id="logo-netflix" viewBox="0 0 24 24"><path d="m5.398 0 8.348 23.602c2.346.059 4.856.398 4.856.398L10.113 0H5.398zm8.489 0v9.172l4.715 13.33V0h-4.715zM5.398 1.5V24c1.873-.225 2.81-.312 4.715-.398V14.83L5.398 1.5z"/></symbol>
+    <symbol id="logo-crunchyroll" viewBox="0 0 24 24"><path d="M2.909 13.436C2.914 7.61 7.642 2.893 13.468 2.898c5.576.005 10.137 4.339 10.51 9.819q.021-.351.022-.706C24.007 5.385 18.64.006 12.012 0S.007 5.36 0 11.988 5.36 23.994 11.988 24q.412 0 .815-.027c-5.526-.338-9.9-4.928-9.894-10.538Zm16.284.155a4.1 4.1 0 0 1-4.095-4.103 4.1 4.1 0 0 1 2.712-3.855 8.95 8.95 0 0 0-4.187-1.037 9.007 9.007 0 1 0 8.997 9.016q-.001-.847-.15-1.651a4.1 4.1 0 0 1-3.278 1.63Z"/></symbol>
+    <symbol id="logo-tiktok" viewBox="0 0 24 24"><path d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z"/></symbol>
+    <symbol id="logo-twitch" viewBox="0 0 24 24"><path d="M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z"/></symbol>
+    <symbol id="logo-disney" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round"><path stroke-width="1.3" d="M2 9.6C5.6 3.2 16.4 2 21.4 8.6"/><path stroke-width="2.3" stroke-linejoin="round" d="M6 11v9M3.8 11.2C10 9.9 14.2 12 14 15.4c-.2 3.2-4.4 5-9.4 4.5"/><path stroke-width="1.9" d="M19 12.6v5.8M16.1 15.5h5.8"/></g></symbol>
+    <symbol id="logo-prime" viewBox="0 0 24 24"><path d="M8.6 3.3v9.4c0 .8.8 1.2 1.5.8l7.4-4.7c.6-.4.6-1.2 0-1.6l-7.4-4.7c-.7-.4-1.5 0-1.5.8z"/><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M2.4 16.2c5.4 4.6 12.6 4.8 18 1.2M17.6 16.2l3.6.4-.9 3.5"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></symbol>
+    <symbol id="i-forward" viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5"/></symbol>
+    <symbol id="i-reload" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.1-5M19.5 3.5V8H15"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4.5 9.5v-5h5M19.5 14.5v5h-5M14.5 4.5h5v5M9.5 19.5h-5v-5"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.6"/><circle cx="8" cy="16" r="2.6"/></symbol>
+    <symbol id="i-min" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+    <symbol id="i-max" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/></symbol>
+  </svg>
+
+  <header class="titlebar" data-tauri-drag-region>
+    <div class="nav" id="nav" hidden>
+      <button data-nav="back" title="Page précédente"><svg><use href="#i-back"/></svg></button>
+      <button data-nav="forward" title="Page suivante"><svg><use href="#i-forward"/></svg></button>
+      <button data-nav="reload" title="Recharger la page"><svg><use href="#i-reload"/></svg></button>
+      <button data-nav="start" id="nav-start" title="Revenir à l'accueil du service"></button>
+    </div>
+    <p class="title" id="title" data-tauri-drag-region>Multi App</p>
+    <div class="window-controls">
+      <button id="fullscreen" title="Plein écran (F11)"><svg><use href="#i-expand"/></svg></button>
+      <button id="minimize" title="Réduire"><svg><use href="#i-min"/></svg></button>
+      <button id="maximize" title="Agrandir ou restaurer"><svg><use href="#i-max"/></svg></button>
+      <button id="close" title="Fermer Multi App"><svg><use href="#i-close"/></svg></button>
+    </div>
+    <div class="progress" id="progress" hidden></div>
+  </header>
+
+  <nav class="rail" aria-label="Services">
+    <button class="rail-button" id="home" title="Accueil (Ctrl+H)"><svg class="line"><use href="#i-home"/></svg></button>
+    <div class="rail-services" id="rail"></div>
+    <button class="rail-button" id="open-settings" title="Réglages"><svg class="line"><use href="#i-settings"/></svg></button>
+  </nav>
+
+  <main id="main">
+    <section class="home" id="home-view">
+      <div class="glow" id="glow"></div>
+      <div class="intro">
+        <h1 id="greeting"></h1>
+        <p id="clock"></p>
+      </div>
+      <div class="update" id="update" hidden>
+        <span id="update-text"></span>
+        <button class="primary" id="update-install">Mettre à jour</button>
+      </div>
+      <div class="wall" id="wall"></div>
+    </section>
+    <section class="settings" id="settings" hidden aria-labelledby="settings-title">
+      <h1 id="settings-title">Réglages</h1>
+      <div class="groups">
+        <fieldset>
+          <legend>Apparence</legend>
+          <div class="themes">
+            <label class="theme" data-preview="light">
+              <input type="radio" name="theme" value="light">
+              <span class="preview"><i></i><i></i><i></i><i></i></span>
+              <span>Clair</span>
+            </label>
+            <label class="theme" data-preview="dark">
+              <input type="radio" name="theme" value="dark">
+              <span class="preview"><i></i><i></i><i></i><i></i></span>
+              <span>Sombre</span>
+            </label>
+            <label class="theme" data-preview="auto">
+              <input type="radio" name="theme" value="auto">
+              <span class="preview"><i></i><i></i><i></i><i></i></span>
+              <span>Comme Windows</span>
+            </label>
+          </div>
+          <p class="hint">Les sites qui suivent le thème du système, comme YouTube, peuvent changer aussi.</p>
+        </fieldset>
+        <fieldset>
+          <legend>Lecture</legend>
+          <label class="option" for="adblock">
+            <span><strong>Bloquer les publicités</strong><small>Si un site fonctionne mal, coupe cette option pour vérifier.</small></span>
+            <input type="checkbox" id="adblock" role="switch">
+          </label>
+          <label class="option" for="quality">
+            <span><strong>Qualité maximale</strong><small>Sur YouTube et Twitch. À couper si ta connexion ralentit.</small></span>
+            <input type="checkbox" id="quality" role="switch">
+          </label>
+          <label class="option" for="pause">
+            <span><strong>Pause en changeant de service</strong><small>À couper pour garder YouTube ou Twitch en fond sonore.</small></span>
+            <input type="checkbox" id="pause" role="switch">
+          </label>
+        </fieldset>
+        <fieldset>
+          <legend>Services affichés</legend>
+          <div class="chips" id="chips"></div>
+          <p class="hint">Un service masqué garde ta connexion et son raccourci clavier.</p>
+        </fieldset>
+        <fieldset>
+          <legend>Fenêtre et démarrage</legend>
+          <label class="option" for="autostart">
+            <span><strong>Lancer avec Windows</strong><small>Multi App s'ouvre quand tu allumes ton PC.</small></span>
+            <input type="checkbox" id="autostart" role="switch">
+          </label>
+          <label class="option" for="resume">
+            <span><strong>Reprendre au démarrage</strong><small>Ouvre directement le dernier service utilisé.</small></span>
+            <input type="checkbox" id="resume" role="switch">
+          </label>
+          <label class="option" for="ontop">
+            <span><strong>Toujours au premier plan</strong><small>La fenêtre reste au-dessus des autres.</small></span>
+            <input type="checkbox" id="ontop" role="switch">
+          </label>
+        </fieldset>
+        <fieldset>
+          <legend>Raccourcis</legend>
+          <dl>
+            <dt><kbd>Ctrl</kbd> <kbd>1</kbd> à <kbd>7</kbd></dt><dd>Ouvrir un service</dd>
+            <dt><kbd>Ctrl</kbd> <kbd>H</kbd></dt><dd>Accueil</dd>
+            <dt><kbd>Ctrl</kbd> <kbd>W</kbd></dt><dd>Fermer le service affiché</dd>
+            <dt><kbd>F11</kbd></dt><dd>Plein écran</dd>
+          </dl>
+        </fieldset>
+        <fieldset>
+          <legend>Mises à jour</legend>
+          <div class="option">
+            <span><strong id="version"></strong><small id="update-status" role="status">Vérifiée à chaque démarrage.</small></span>
+            <button class="secondary" id="update-check">Rechercher</button>
+          </div>
+        </fieldset>
+      </div>
+    </section>
+    <section class="splash" id="splash" hidden aria-live="polite"></section>
+  </main>
+
+  <p class="toast" id="toast" role="alert" hidden></p>
+
+</body>
+</html>

@@ -29,6 +29,8 @@
 
 Le cœur de l'app est écrit en **Rust** avec [Tauri 2](https://tauri.app) : fenêtres, services, raccourcis, bloqueur et mises à jour. L'interface est en HTML, CSS et JavaScript, sans framework. L'affichage passe par WebView2, déjà présent dans Windows, ce qui garde l'installateur sous les 10 Mo.
 
+Pour compiler l'app toi-même, suis le [guide de développement](docs/DEVELOPPEMENT.md).
+
 ## Installation
 
 1. Télécharge le fichier `MultiApp_…_x64-setup.exe` depuis la [dernière version](https://github.com/mathisadv-cpu/multi-app/releases/latest).
@@ -53,7 +55,6 @@ Il faut Windows 10 ou 11 en 64 bits. L'app a été testée sur Windows 11.
 - Les services payants demandent ton propre abonnement.
 - Tu te connectes directement sur le site de chaque service. Multi App ne lit pas et n'enregistre pas tes mots de passe.
 - Sur Twitch, une publicité retirée peut laisser un court écran d'attente.
-- Ce dépôt contient les installateurs, pas le code source de l'app.
 
 ## Composants utilisés
 

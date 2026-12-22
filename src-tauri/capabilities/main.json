@@ -1,0 +1,32 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "Droits de l'interface locale uniquement (pas des services de streaming)",
+  "webviews": ["main"],
+  "permissions": [
+    "core:app:allow-version",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-close",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-internal-toggle-maximize",
+    "core:window:allow-start-dragging",
+    "allow-get-state",
+    "allow-open-service",
+    "allow-go-home",
+    "allow-close-service",
+    "allow-navigate",
+    "allow-toggle-fullscreen",
+    "allow-set-pause-on-switch",
+    "allow-set-adblock",
+    "allow-set-theme",
+    "allow-set-max-quality",
+    "allow-set-always-on-top",
+    "allow-get-autostart",
+    "allow-set-autostart",
+    "allow-ui-ready",
+    "allow-check-update",
+    "allow-install-update"
+  ]
+}
