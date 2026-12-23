@@ -221,6 +221,13 @@ fn create_service(app: &AppHandle, service: &'static Service, url: Url) -> Resul
     if let Some(limit) = limit {
         builder = builder.initialization_script(include_str!("quality.js").replacen("= __LIMIT__", &format!("= {limit}"), 1));
     }
+    if options.quality == Quality::Highest && service.fake_screen() {
+        let domains = serde_json::to_string(service.domains).map_err(err)?;
+        // Tous les cadres : certains lecteurs sont dans une iframe.
+        builder = builder.initialization_script_for_all_frames(
+            include_str!("screen.js").replacen("= __DOMAINS__", &format!("= {domains}"), 1),
+        );
+    }
     // Twitch colle ses pubs dans le flux vidéo : uBlock ne peut pas les retirer.
     // Script MIT figé, https://github.com/pixeltris/TwitchAdSolutions (commit c51ef2fe8f).
     if service.id == "twitch" && options.adblock {
@@ -502,15 +509,20 @@ async fn set_theme(app: AppHandle, theme: String, light: bool) -> Result {
 
 #[tauri::command]
 async fn set_quality(app: AppHandle, quality: Quality) -> Result {
-    let changed = {
+    let before = {
         let shell = app.state::<Shell>();
         let mut state = shell.state.lock().unwrap();
-        std::mem::replace(&mut state.quality, quality) != quality
+        std::mem::replace(&mut state.quality, quality)
     };
-    // Comme pour le bloqueur, le script est fixé à la création de la vue.
-    for id in ["youtube", "twitch"] {
-        if changed && app.get_webview(id).is_some() {
-            do_close(&app, id)?;
+    // Comme pour le bloqueur, les scripts sont fixés à la création de la vue.
+    let screen_changed = (before == Quality::Highest) != (quality == Quality::Highest);
+    for service in services::SERVICES {
+        let concerned = match service.id {
+            "youtube" | "twitch" => before != quality,
+            _ => screen_changed && service.fake_screen(),
+        };
+        if concerned && app.get_webview(service.id).is_some() {
+            do_close(&app, service.id)?;
         }
     }
     Ok(())

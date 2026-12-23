@@ -332,6 +332,7 @@ function render(next) {
 /* Commandes */
 async function show(name) {
   view = name;
+  if (name === "settings") checkProtection();
   if (active) await run("go_home");
   else render(state);
 }
@@ -347,6 +348,31 @@ $("maximize").onclick = () => appWindow.toggleMaximize();
 $("close").onclick = () => appWindow.close();
 
 /* Réglages */
+// Les services payants baissent la définition si un écran ne prend pas en charge la protection HDCP.
+async function checkProtection() {
+  const test = async (keySystem) => {
+    try {
+      const access = await navigator.requestMediaKeySystemAccess(keySystem, [
+        { initDataTypes: ["cenc"], videoCapabilities: [{ contentType: 'video/mp4; codecs="avc1.640028"' }] },
+      ]);
+      const keys = await access.createMediaKeys();
+      const usable = async (version) => (await keys.getStatusForPolicy({ minHdcpVersion: version })) === "usable";
+      return await Promise.all([usable("1.4"), usable("2.2")]);
+    } catch {
+      return null; // inconnu
+    }
+  };
+  $("hdcp").hidden = false;
+  $("hdcp").textContent = "Vérification de tes écrans…";
+  const results = (await Promise.all(["com.microsoft.playready.recommendation", "com.widevine.alpha"].map(test))).filter(Boolean);
+  const [full, ultra] = [0, 1].map((i) => results.some((r) => r[i]));
+  $("hdcp").hidden = !results.length;
+  $("hdcp").textContent = ultra
+    ? "Tes écrans sont protégés (HDCP 2.2) : la 4K est possible sur les services payants."
+    : full
+      ? "Tes écrans ont une protection ancienne (HDCP 1.4) : la 4K sera sans doute refusée par les services payants."
+      : "Windows ne peut pas protéger l'image (HDCP) sur tes écrans : Netflix, Disney+ et Prime Video peuvent baisser la qualité. Débranche les écrans secondaires ou virtuels, puis rouvre cette page.";
+}
 async function applyTheme() {
   const light = paintTheme(prefs.theme);
   await run("set_theme", { theme: prefs.theme, light });

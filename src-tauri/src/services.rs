@@ -9,6 +9,14 @@ pub struct Service {
     pub search: Option<(&'static str, &'static str)>,
 }
 
+impl Service {
+    /// Services de films et séries, qui choisissent seuls la définition (voir screen.js).
+    /// YouTube et Twitch sont réglés par quality.js.
+    pub fn fake_screen(&self) -> bool {
+        !matches!(self.id, "youtube" | "twitch" | "tiktok" | "spotify")
+    }
+}
+
 /// Même liste que SERVICES dans ui/app.js.
 pub const SERVICES: &[Service] = &[
     Service {
