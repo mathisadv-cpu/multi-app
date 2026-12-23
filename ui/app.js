@@ -9,7 +9,7 @@ const SERVICES = [
   { id: "crunchyroll", search: true, name: "Crunchyroll", text: "Les animés, en simulcast ou en intégrale.", panel: "#ff6a13", ink: "#1c0a00", logo: "#1c0a00", brand: "#ff6a13" },
   { id: "disney", name: "Disney+", text: "Disney, Pixar, Marvel et Star Wars.", panel: "#0e2f7d", ink: "#ffffff", logo: "#ffffff", brand: "#5b86f0" },
   { id: "prime", search: true, name: "Prime Video", text: "Films, séries et sport en direct.", panel: "#36a9ff", ink: "#00182b", logo: "#00182b", brand: "#36a9ff" },
-  { id: "tiktok", search: true, name: "TikTok", text: "Ton fil Pour toi, en grand.", panel: "#f1f1f2", ink: "#0a0a0a", logo: "#0a0a0a", brand: "#25f4ee" },
+  { id: "tiktok", search: true, name: "TikTok", text: "Ton fil Pour toi, en grand.", panel: "#0a0a0c", ink: "#ffffff", logo: "#ffffff", brand: "#fe2c55" },
   { id: "twitch", search: true, name: "Twitch", text: "Les streams en direct et leur chat.", panel: "#8237f5", ink: "#ffffff", logo: "#ffffff", brand: "#a970ff" },
   { id: "adn", name: "ADN", text: "Animés et mangas en français.", panel: "#1257d6", ink: "#ffffff", logo: "#ffffff", brand: "#4d8dff" },
   { id: "arte", search: true, name: "Arte", text: "Documentaires, cinéma et concerts, gratuits.", panel: "#f4481e", ink: "#1f0700", logo: "#1f0700", brand: "#fa481c" },
@@ -24,7 +24,7 @@ const logo = (id, cls = "") => `<svg class="${cls}" aria-hidden="true"><use href
 const paint = (el, s) => ["panel", "ink", "logo", "brand"].forEach((k) => el.style.setProperty(`--${k}`, s[k]));
 
 const prefs = {
-  theme: "dark", adblock: true, quality: true, pause: true, sleep: true, ontop: false,
+  theme: "dark", adblock: true, quality: true, highest: true, pause: true, sleep: true, ontop: false,
   start: "home", corner: "bottom-right", searchOn: "youtube",
   hidden: [], order: [], pages: {}, favorites: [], last: "youtube", ...readPrefs(), // readPrefs : theme.js
 };
@@ -373,11 +373,15 @@ function bindSwitch(id, apply) {
   };
 }
 const applyAdblock = () => (adblockReady = run("set_adblock", { enabled: prefs.adblock }));
-const applyQuality = () => run("set_max_quality", { enabled: prefs.quality });
+const applyQuality = () => {
+  $("highest").disabled = !prefs.quality;
+  return run("set_quality", { quality: !prefs.quality ? "auto" : prefs.highest ? "highest" : "high" });
+};
 const applyPause = () => run("set_pause_on_switch", { enabled: prefs.pause });
 const applyOnTop = () => run("set_always_on_top", { enabled: prefs.ontop });
 bindSwitch("adblock", applyAdblock);
 bindSwitch("quality", applyQuality);
+bindSwitch("highest", applyQuality);
 bindSwitch("pause", applyPause);
 bindSwitch("ontop", applyOnTop);
 bindSwitch("sleep", () => run("set_sleep", { enabled: prefs.sleep }));

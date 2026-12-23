@@ -56,6 +56,19 @@ struct PageOptions {
     muted: bool,
 }
 
+/// Définition demandée aux lecteurs qui laissent le choix.
+#[derive(Clone, Copy, Default, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Quality {
+    /// Le site décide.
+    #[default]
+    Auto,
+    /// Jusqu'à 1080p.
+    High,
+    /// La plus haute disponible, jusqu'à la 8K.
+    Highest,
+}
+
 #[derive(Clone, Default, PartialEq, Serialize)]
 struct Snapshot {
     active: Option<String>,
@@ -65,7 +78,7 @@ struct Snapshot {
     #[serde(skip)]
     adblock: bool,
     #[serde(skip)]
-    max_quality: bool,
+    quality: Quality,
     #[serde(skip)]
     light: bool,
     #[serde(skip)]
@@ -200,8 +213,13 @@ fn create_service(app: &AppHandle, service: &'static Service, url: Url) -> Resul
             NewWindowResponse::Deny
         });
 
-    if options.max_quality {
-        builder = builder.initialization_script(include_str!("quality.js"));
+    let limit = match options.quality {
+        Quality::Auto => None,
+        Quality::High => Some("1080"),
+        Quality::Highest => Some("Infinity"),
+    };
+    if let Some(limit) = limit {
+        builder = builder.initialization_script(include_str!("quality.js").replacen("= __LIMIT__", &format!("= {limit}"), 1));
     }
     // Twitch colle ses pubs dans le flux vidéo : uBlock ne peut pas les retirer.
     // Script MIT figé, https://github.com/pixeltris/TwitchAdSolutions (commit c51ef2fe8f).
@@ -483,11 +501,11 @@ async fn set_theme(app: AppHandle, theme: String, light: bool) -> Result {
 }
 
 #[tauri::command]
-async fn set_max_quality(app: AppHandle, enabled: bool) -> Result {
+async fn set_quality(app: AppHandle, quality: Quality) -> Result {
     let changed = {
         let shell = app.state::<Shell>();
         let mut state = shell.state.lock().unwrap();
-        std::mem::replace(&mut state.max_quality, enabled) != enabled
+        std::mem::replace(&mut state.quality, quality) != quality
     };
     // Comme pour le bloqueur, le script est fixé à la création de la vue.
     for id in ["youtube", "twitch"] {
@@ -573,7 +591,7 @@ fn main() {
             set_timer,
             set_adblock,
             set_theme,
-            set_max_quality,
+            set_quality,
             set_always_on_top,
             get_autostart,
             set_autostart,

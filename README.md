@@ -21,7 +21,7 @@
 - **Minuteur de veille** : tout se met en pause à l'heure choisie.
 - **Changement rapide** : un clic ou un raccourci suffit, et la vidéo se met en pause quand tu changes de service. Les services en arrière-plan passent en veille.
 - **À ton goût** : ordre des services, zoom et son de chacun, page de démarrage.
-- **Belle qualité** : décodage matériel et meilleure définition demandée automatiquement sur YouTube et Twitch.
+- **Belle qualité** : décodage matériel et au choix, 1080p automatique ou la plus haute définition disponible (jusqu'à la 8K) sur YouTube et Twitch.
 - **Bloqueur de publicités intégré** : il se coupe en un clic dans les réglages.
 - **Thème clair, sombre ou comme Windows**.
 - **Mises à jour depuis l'app** : quand une nouvelle version sort, un bouton l'installe.

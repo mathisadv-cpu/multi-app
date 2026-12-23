@@ -24,7 +24,7 @@ Résultat : `src-tauri/target/release/bundle/nsis/Multi App_<version>_x64-setup.
 ## Où modifier quoi
 
 - `src-tauri/src/services.rs` et `ui/app.js` : liste des services (même liste dans les deux).
-- `src-tauri/src/quality.js` : qualité vidéo maximale sur YouTube et Twitch.
+- `src-tauri/src/quality.js` : définition demandée sur YouTube et Twitch (1080p, ou la plus haute disponible).
 - `src-tauri/src/adblock.rs` : installation du bloqueur (uBlock Origin Lite, licence GPLv3, dans `src-tauri/ublock`).
 - `src-tauri/vendor/twitch-ad-solutions/` : retire les pubs Twitch du flux (licence MIT, projet archivé en mars 2026 : peut cesser de marcher si Twitch change).
 - `src-tauri/src/twitch-mute.js` : coupe le son pendant les pubs Twitch.

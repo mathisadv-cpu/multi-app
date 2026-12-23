@@ -30,8 +30,6 @@
   --glow: 26%;
   color-scheme: light;
 }
-/* TikTok : panneau blanc sur fond sombre, noir sur fond clair */
-:root[data-theme=light] [data-id=tiktok] { --panel: #111113 !important; --ink: #ffffff !important; --logo: #ffffff !important; --brand: #fe2c55 !important; }
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
 body {
@@ -194,6 +192,8 @@ legend + * { clear: both; }
 .icon[aria-pressed=true] { color: #e0364f; }
 .option { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 11px 0; }
 .option + .option { border-top: 1px solid var(--line); }
+.option + .option.sub { margin-left: 18px; padding-left: 16px; border-top: 0; border-left: 2px solid var(--line); }
+.option.sub:has(:disabled) span { opacity: .5; }
 .option strong { font-weight: 600; display: block; }
 small { display: block; font-size: 13px; color: var(--muted); }
 input[role=switch] { appearance: none; flex: none; width: 44px; height: 24px; border-radius: 12px; background: var(--off); position: relative; transition: background .15s; }

@@ -19,7 +19,7 @@ fn main() {
         "set_timer",
         "set_adblock",
         "set_theme",
-        "set_max_quality",
+        "set_quality",
         "set_always_on_top",
         "get_autostart",
         "set_autostart",

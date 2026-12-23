@@ -29,7 +29,7 @@
     "allow-set-timer",
     "allow-set-adblock",
     "allow-set-theme",
-    "allow-set-max-quality",
+    "allow-set-quality",
     "allow-set-always-on-top",
     "allow-get-autostart",
     "allow-set-autostart",
