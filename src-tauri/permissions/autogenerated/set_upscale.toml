@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-upscale"
+description = "Enables the set_upscale command without any pre-configured scope."
+commands.allow = ["set_upscale"]
+
+[[permission]]
+identifier = "deny-set-upscale"
+description = "Denies the set_upscale command without any pre-configured scope."
+commands.deny = ["set_upscale"]

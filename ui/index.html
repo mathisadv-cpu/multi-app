@@ -6,6 +6,7 @@
   <title>Multi App</title>
   <script src="theme.js"></script>
   <link rel="stylesheet" href="style.css">
+  <script src="upscaler.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -156,6 +157,15 @@
             <input type="checkbox" id="highest" role="switch">
           </label>
           <p class="hint" id="hdcp" hidden></p>
+          <label class="option" for="upscale">
+            <span><strong>Upscaler vidéo</strong><small>Ta carte graphique agrandit et affine l'image. Sur YouTube, Twitch, TikTok, Arte et France TV.</small></span>
+            <select id="upscale"><option value="1">Désactivé</option><option value="2">Jusqu'à ×2</option><option value="4">Jusqu'à ×4</option><option value="6">Jusqu'à ×6</option><option value="8">Jusqu'à ×8</option></select>
+          </label>
+          <label class="option sub" for="sharp">
+            <span><strong>Netteté</strong><small>Baisse-la si l'image paraît trop dure.</small></span>
+            <select id="sharp"><option value="0.35">Douce</option><option value="0.7">Normale</option><option value="1">Forte</option></select>
+          </label>
+          <p class="hint" id="upscale-info" hidden></p>
           <label class="option" for="pause">
             <span><strong>Pause en changeant de service</strong><small>À couper pour garder YouTube ou Twitch en fond sonore.</small></span>
             <input type="checkbox" id="pause" role="switch">

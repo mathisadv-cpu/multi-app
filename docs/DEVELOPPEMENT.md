@@ -27,6 +27,7 @@ Résultat : `src-tauri/target/release/bundle/nsis/Multi App_<version>_x64-setup.
 - `src-tauri/src/quality.js` : définition demandée sur YouTube et Twitch (1080p, ou la plus haute disponible).
 - `src-tauri/src/screen.js` : annonce un écran 8K aux services de films et séries. Ne contourne ni DRM ni HDCP.
 - `src-tauri/src/audio.js` : égaliseur et volume équilibré, jamais sur une vidéo protégée.
+- `ui/upscaler.js` : algorithmes d'agrandissement sur la carte graphique. `src-tauri/src/upscale.js` : les applique à la vidéo d'une page.
 - `ui/style.css` : un thème de couleur est une teinte (`--h`), tout le reste en découle. Pour en ajouter un : une ligne `data-color` et un bouton dans `ui/index.html`.
 - `src-tauri/src/adblock.rs` : installation du bloqueur (uBlock Origin Lite, licence GPLv3, dans `src-tauri/ublock`).
 - `src-tauri/vendor/twitch-ad-solutions/` : retire les pubs Twitch du flux (licence MIT, projet archivé en mars 2026 : peut cesser de marcher si Twitch change).

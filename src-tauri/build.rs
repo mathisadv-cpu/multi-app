@@ -21,6 +21,7 @@ fn main() {
         "set_theme",
         "set_quality",
         "set_sound",
+        "set_upscale",
         "set_always_on_top",
         "get_autostart",
         "set_autostart",

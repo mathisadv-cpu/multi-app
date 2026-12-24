@@ -178,9 +178,6 @@ option { background: var(--solid); color: var(--text); }
 body.opening .panel { animation: rise .6s var(--ease) backwards; animation-delay: calc(var(--i) * 45ms); }
 @keyframes rise { from { opacity: 0; transform: translateY(36px); } }
 .panel:focus-visible { outline-offset: -5px; outline-color: var(--ink); }
-/* Lumière qui suit le curseur */
-.shine { position: absolute; left: -260px; top: -260px; width: 520px; height: 520px; opacity: 0; background: radial-gradient(closest-side, rgb(255 255 255 / .26), transparent); transition: opacity .3s; pointer-events: none; }
-.panel:hover .shine { opacity: 1; will-change: transform; }
 .panel:active { scale: .992; }
 .panel .mark { position: absolute; left: 22px; top: 24px; width: 42px; height: 42px; color: var(--logo); }
 .panel .ghost { position: absolute; right: -90px; top: 50%; width: 460px; height: 460px; margin-top: -270px; color: var(--logo); opacity: 0; transform: translateX(70px) rotate(-8deg); transition: opacity .3s, transform .6s var(--ease); }

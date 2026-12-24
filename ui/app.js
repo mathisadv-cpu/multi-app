@@ -26,6 +26,7 @@ const paint = (el, s) => ["panel", "ink", "logo", "brand"].forEach((k) => el.sty
 const prefs = {
   theme: "dark", adblock: true, quality: true, highest: true, pause: true, sleep: true, ontop: false,
   color: "violet", scene: "aurora", sound: { bass: 0, voice: 0, treble: 0, level: false },
+  upscale: 1, sharp: 0.7,
   start: "home", corner: "bottom-right", searchOn: "youtube",
   hidden: [], order: [], pages: {}, favorites: [], last: "youtube", ...readPrefs(), // readPrefs : theme.js
 };
@@ -70,17 +71,11 @@ prefs.order.map(byId).forEach((s, i) => {
   panel.dataset.id = s.id;
   panel.style.setProperty("--i", i);
   panel.setAttribute("aria-label", `Ouvrir ${s.name}`);
-  panel.innerHTML = `<span class="shine"></span>${logo(s.id, "ghost")}${logo(s.id, "mark")}<span class="name">${s.name}</span>
+  panel.innerHTML = `${logo(s.id, "ghost")}${logo(s.id, "mark")}<span class="name">${s.name}</span>
     <span class="details"><b>${s.name}</b><span>${s.text}</span><i>Ouvrir</i></span><span class="state">Ouvert</span>`;
   paint(panel, s);
   panel.onclick = () => open(s.id);
   panel.onmouseenter = panel.onfocus = () => widen(s.id);
-  // La lumière suit le curseur : seule sa position change, sans redessiner le panneau.
-  const shine = panel.querySelector(".shine");
-  panel.onpointermove = (e) => {
-    const box = panel.getBoundingClientRect();
-    shine.style.transform = `translate(${e.clientX - box.left}px, ${e.clientY - box.top}px)`;
-  };
   $("wall").append(panel);
 
   const item = document.createElement("div");
@@ -452,6 +447,64 @@ $("preset").onchange = (e) => changeSound(PRESETS[e.target.value]);
 for (const band of BANDS) $(band).oninput = (e) => changeSound({ [band]: +e.target.value });
 $("level").onchange = (e) => changeSound({ level: e.target.checked });
 
+/* Upscaler : la carte graphique est testée avant toute activation */
+let gpuTest;
+async function testGpu() {
+  const canvas = new OffscreenCanvas(1, 1);
+  const upscaler = createUpscaler(canvas);
+  if (!upscaler) return Infinity;
+  const { gl } = upscaler;
+  const from = [640, 360];
+  const image = new OffscreenCanvas(...from);
+  const paper = image.getContext("2d");
+  for (let i = 0; i < 400; i++) {
+    paper.fillStyle = `hsl(${i * 47} 80% ${20 + (i % 60)}%)`;
+    paper.fillRect((i * 97) % 640, (i * 53) % 360, 40, 26);
+  }
+  upscaler.load(image);
+  // Le cas le plus lourd : une petite vidéo étirée sur tout l'écran.
+  const width = Math.round(screen.width * devicePixelRatio);
+  const to = [width, Math.round((width * 9) / 16)];
+  const pixel = new Uint8Array(4);
+  // Lire un pixel oblige la carte à finir son travail : le temps mesuré est le vrai.
+  const time = (count) => {
+    const start = performance.now();
+    for (let i = 0; i < count; i++) upscaler.draw(from, to, 1);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+    return (performance.now() - start) / count;
+  };
+  time(5);
+  await new Promise((done) => setTimeout(done, 50));
+  const cost = time(30);
+  gl.getExtension("WEBGL_lose_context")?.loseContext();
+  return cost;
+}
+async function applyUpscale() {
+  $("upscale").value = prefs.upscale;
+  $("sharp").value = prefs.sharp;
+  $("sharp").disabled = prefs.upscale === 1;
+  $("upscale-info").hidden = prefs.upscale === 1;
+  let factor = prefs.upscale;
+  if (factor > 1) {
+    $("upscale-info").textContent = "Test de ta carte graphique…";
+    const cost = await (gpuTest ??= testGpu().catch(() => Infinity));
+    // Une vidéo à 60 images par seconde laisse 16 ms par image, à partager avec le reste.
+    const able = cost < 8;
+    if (!able) factor = 1;
+    $("upscale-info").textContent = able
+      ? `Ta carte graphique suit : ${cost.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} ms par image. L'agrandissement s'arrête à la taille de ton écran, et une vidéo déjà aussi grande n'est pas modifiée.`
+      : "Ta carte graphique est trop lente pour l'upscaler : il reste coupé pour éviter les saccades.";
+  }
+  await run("set_upscale", { upscale: { factor, sharp: prefs.sharp } });
+}
+for (const id of ["upscale", "sharp"]) {
+  $(id).onchange = (e) => {
+    prefs[id] = +e.target.value;
+    savePrefs();
+    applyUpscale();
+  };
+}
+
 /* Ce que Windows envoie vraiment aux enceintes ou au casque */
 async function describeOutput() {
   const context = new AudioContext();
@@ -573,6 +626,7 @@ $("update-install").onclick = async () => {
     applyQuality(),
     applyPause(),
     applySound(),
+    applyUpscale(),
     run("set_sleep", { enabled: prefs.sleep }),
     ...Object.keys(prefs.pages).filter(byId).map((id) => run("set_page_options", { id, ...page(id) })),
     listen("state", (e) => render(e.payload)),

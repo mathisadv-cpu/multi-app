@@ -89,6 +89,29 @@ impl Sound {
     }
 }
 
+/// Agrandissement des vidéos par la carte graphique (voir upscale.js). Facteur 1 : coupé.
+#[derive(Clone, Copy, PartialEq, Serialize, serde::Deserialize)]
+struct Upscale {
+    factor: f64,
+    sharp: f64,
+}
+
+impl Default for Upscale {
+    fn default() -> Self {
+        Self { factor: 1.0, sharp: 0.0 }
+    }
+}
+
+impl Upscale {
+    fn json(&self) -> String {
+        serde_json::to_string(self).unwrap_or_default()
+    }
+
+    fn apply(&self, webview: &tauri::Webview) {
+        let _ = webview.eval(format!("window.__multiappUpscale?.({})", self.json()));
+    }
+}
+
 #[derive(Clone, Default, PartialEq, Serialize)]
 struct Snapshot {
     active: Option<String>,
@@ -101,6 +124,8 @@ struct Snapshot {
     quality: Quality,
     #[serde(skip)]
     sound: Sound,
+    #[serde(skip)]
+    upscale: Upscale,
     /// Couleur affichée avant qu'une page ne se dessine (--bg dans ui/style.css).
     #[serde(skip)]
     backdrop: (u8, u8, u8),
@@ -215,9 +240,12 @@ fn create_service(app: &AppHandle, service: &'static Service, url: Url) -> Resul
             if state.mini {
                 mini::frame_player(webview.app_handle(), service.id, true);
             }
-            // Le script date de la création de la vue : les réglages ont pu changer depuis.
+            // Les scripts datent de la création de la vue : les réglages ont pu changer depuis.
             if service.sound() {
                 state.sound.apply(&webview);
+            }
+            if service.upscale() {
+                state.upscale.apply(&webview);
             }
         })
         .on_document_title_changed(move |webview, title| {
@@ -257,6 +285,10 @@ fn create_service(app: &AppHandle, service: &'static Service, url: Url) -> Resul
         builder = builder.initialization_script_for_all_frames(
             include_str!("screen.js").replacen("= __DOMAINS__", &format!("= {domains}"), 1),
         );
+    }
+    if service.upscale() {
+        let page = include_str!("upscale.js").replacen("= __UPSCALE__", &format!("= {}", options.upscale.json()), 1);
+        builder = builder.initialization_script(format!("(() => {{\n{}\n{page}\n}})();", include_str!("../../ui/upscaler.js")));
     }
     if service.sound() {
         builder = builder.initialization_script(
@@ -577,6 +609,21 @@ async fn set_sound(app: AppHandle, sound: Sound) -> Result {
 }
 
 #[tauri::command]
+async fn set_upscale(app: AppHandle, upscale: Upscale) -> Result {
+    if !upscale.factor.is_finite() || !upscale.sharp.is_finite() {
+        return Err("réglage invalide".into());
+    }
+    let upscale = Upscale { factor: upscale.factor.clamp(1.0, 8.0), sharp: upscale.sharp.clamp(0.0, 1.0) };
+    app.state::<Shell>().state.lock().unwrap().upscale = upscale;
+    for service in services::SERVICES.iter().filter(|s| s.upscale()) {
+        if let Some(webview) = app.get_webview(service.id) {
+            upscale.apply(&webview);
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
 async fn set_always_on_top(app: AppHandle, enabled: bool) -> Result {
     app.state::<Shell>().state.lock().unwrap().on_top = enabled;
     main_window(&app)?.set_always_on_top(enabled).map_err(err)
@@ -653,6 +700,7 @@ fn main() {
             set_theme,
             set_quality,
             set_sound,
+            set_upscale,
             set_always_on_top,
             get_autostart,
             set_autostart,

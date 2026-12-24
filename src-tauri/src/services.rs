@@ -16,6 +16,11 @@ impl Service {
         !matches!(self.id, "youtube" | "twitch" | "tiktok" | "spotify")
     }
 
+    /// Services aux vidéos non protégées, que la page peut agrandir (voir upscale.js).
+    pub fn upscale(&self) -> bool {
+        self.sound() || self.id == "tiktok"
+    }
+
     /// Services aux vidéos non protégées, dont le son peut être réglé (voir audio.js).
     /// TikTok traite déjà le sien : deux traitements sur une même vidéo se bloquent.
     pub fn sound(&self) -> bool {
