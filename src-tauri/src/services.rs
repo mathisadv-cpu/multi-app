@@ -15,6 +15,12 @@ impl Service {
     pub fn fake_screen(&self) -> bool {
         !matches!(self.id, "youtube" | "twitch" | "tiktok" | "spotify")
     }
+
+    /// Services aux vidéos non protégées, dont le son peut être réglé (voir audio.js).
+    /// TikTok traite déjà le sien : deux traitements sur une même vidéo se bloquent.
+    pub fn sound(&self) -> bool {
+        matches!(self.id, "youtube" | "twitch" | "arte" | "francetv")
+    }
 }
 
 /// Même liste que SERVICES dans ui/app.js.

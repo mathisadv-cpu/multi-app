@@ -25,6 +25,7 @@ const paint = (el, s) => ["panel", "ink", "logo", "brand"].forEach((k) => el.sty
 
 const prefs = {
   theme: "dark", adblock: true, quality: true, highest: true, pause: true, sleep: true, ontop: false,
+  color: "violet", scene: "aurora", sound: { bass: 0, voice: 0, treble: 0, level: false },
   start: "home", corner: "bottom-right", searchOn: "youtube",
   hidden: [], order: [], pages: {}, favorites: [], last: "youtube", ...readPrefs(), // readPrefs : theme.js
 };
@@ -69,11 +70,17 @@ prefs.order.map(byId).forEach((s, i) => {
   panel.dataset.id = s.id;
   panel.style.setProperty("--i", i);
   panel.setAttribute("aria-label", `Ouvrir ${s.name}`);
-  panel.innerHTML = `${logo(s.id, "ghost")}${logo(s.id, "mark")}<span class="name">${s.name}</span>
+  panel.innerHTML = `<span class="shine"></span>${logo(s.id, "ghost")}${logo(s.id, "mark")}<span class="name">${s.name}</span>
     <span class="details"><b>${s.name}</b><span>${s.text}</span><i>Ouvrir</i></span><span class="state">Ouvert</span>`;
   paint(panel, s);
   panel.onclick = () => open(s.id);
   panel.onmouseenter = panel.onfocus = () => widen(s.id);
+  // La lumière suit le curseur : seule sa position change, sans redessiner le panneau.
+  const shine = panel.querySelector(".shine");
+  panel.onpointermove = (e) => {
+    const box = panel.getBoundingClientRect();
+    shine.style.transform = `translate(${e.clientX - box.left}px, ${e.clientY - box.top}px)`;
+  };
   $("wall").append(panel);
 
   const item = document.createElement("div");
@@ -296,6 +303,7 @@ function render(next) {
     starKey = key;
     refreshStar();
   }
+  $("backdrop").hidden = !!service;
   $("home-view").hidden = !!service || view !== "home";
   $("settings").hidden = !!service || view !== "settings";
   $("splash").hidden = !service;
@@ -332,7 +340,10 @@ function render(next) {
 /* Commandes */
 async function show(name) {
   view = name;
-  if (name === "settings") checkProtection();
+  if (name === "settings") {
+    checkProtection();
+    describeOutput();
+  }
   if (active) await run("go_home");
   else render(state);
 }
@@ -374,18 +385,82 @@ async function checkProtection() {
       : "Windows ne peut pas protéger l'image (HDCP) sur tes écrans : Netflix, Disney+ et Prime Video peuvent baisser la qualité. Débranche les écrans secondaires ou virtuels, puis rouvre cette page.";
 }
 async function applyTheme() {
-  const light = paintTheme(prefs.theme);
-  await run("set_theme", { theme: prefs.theme, light });
+  paintTheme(prefs.theme, prefs.color);
+  // Couleur du fond en RVB, pour la fenêtre et les pages en cours d'ouverture.
+  const pixel = new OffscreenCanvas(1, 1).getContext("2d");
+  pixel.fillStyle = getComputedStyle(document.body).backgroundColor;
+  pixel.fillRect(0, 0, 1, 1);
+  await run("set_theme", { theme: prefs.theme, backdrop: [...pixel.getImageData(0, 0, 1, 1).data].slice(0, 3) });
+}
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+function fadeTheme() {
+  if (calm.matches) return applyTheme();
+  // Un nouveau choix pendant le fondu interrompt le précédent : rien à signaler.
+  document.startViewTransition(applyTheme).ready.catch(() => {});
 }
 // En mode « Comme Windows », suit le changement de thème du système.
 systemLight.onchange = () => prefs.theme === "auto" && applyTheme();
-for (const radio of document.getElementsByName("theme")) {
-  radio.checked = radio.value === prefs.theme;
-  radio.onchange = () => {
-    prefs.theme = radio.value;
-    savePrefs();
-    applyTheme();
-  };
+for (const name of ["theme", "color"]) {
+  for (const radio of document.getElementsByName(name)) {
+    radio.checked = radio.value === prefs[name];
+    radio.onchange = () => {
+      prefs[name] = radio.value;
+      savePrefs();
+      fadeTheme();
+    };
+  }
+}
+const applyScene = () => ($("backdrop").dataset.scene = prefs.scene);
+// Le fond bouge lentement : 30 images par seconde suffisent, même sur un écran à 240 Hz.
+// Il attend quand un service est affiché ou que la fenêtre passe en arrière-plan.
+let drift = 0;
+setInterval(() => {
+  if ($("backdrop").hidden || prefs.scene === "still" || !document.hasFocus()) return;
+  drift += 33;
+  for (const animation of $("backdrop").getAnimations({ subtree: true })) animation.currentTime = drift;
+}, 33);
+
+/* Son : décibels par bande, et volume équilibré */
+const PRESETS = {
+  original: { bass: 0, voice: 0, treble: 0, level: false },
+  cinema: { bass: 4, voice: 2, treble: 2, level: false },
+  music: { bass: 3, voice: -1, treble: 3, level: false },
+  voices: { bass: -3, voice: 5, treble: 1, level: true },
+  bass: { bass: 7, voice: 0, treble: 0, level: false },
+  night: { bass: -5, voice: 3, treble: 0, level: true },
+};
+let soundSent = Promise.resolve();
+const BANDS = ["bass", "voice", "treble"];
+function applySound() {
+  const same = (preset) => Object.keys(preset).every((key) => preset[key] === prefs.sound[key]);
+  $("preset").value = Object.keys(PRESETS).find((name) => same(PRESETS[name])) ?? "custom";
+  for (const band of BANDS) {
+    const gain = prefs.sound[band];
+    $(band).value = gain;
+    $(band).nextElementSibling.value = gain ? `${gain > 0 ? "+" : "−"}${Math.abs(gain)} dB` : "0 dB";
+  }
+  $("level").checked = prefs.sound.level;
+  // Un curseur envoie beaucoup de valeurs : chacune attend la précédente, la dernière gagne.
+  return (soundSent = soundSent.then(() => run("set_sound", { sound: prefs.sound })));
+}
+function changeSound(change) {
+  prefs.sound = { ...prefs.sound, ...change };
+  savePrefs();
+  applySound();
+}
+$("preset").onchange = (e) => changeSound(PRESETS[e.target.value]);
+for (const band of BANDS) $(band).oninput = (e) => changeSound({ [band]: +e.target.value });
+$("level").onchange = (e) => changeSound({ level: e.target.checked });
+
+/* Ce que Windows envoie vraiment aux enceintes ou au casque */
+async function describeOutput() {
+  const context = new AudioContext();
+  const { sampleRate, destination } = context;
+  const layout = { 1: "mono", 2: "stéréo", 6: "5.1", 8: "7.1" }[destination.maxChannelCount] ?? `${destination.maxChannelCount} canaux`;
+  const dolby = MediaSource.isTypeSupported('audio/mp4; codecs="ec-3"');
+  context.close();
+  $("audio-info").hidden = false;
+  $("audio-info").textContent = `Ta sortie audio : ${(sampleRate / 1000).toLocaleString("fr-FR")} kHz, ${layout}. Dolby Digital Plus : ${dolby ? "pris en charge" : "non pris en charge"}. Le débit du son dépend du service et de ton abonnement.`;
 }
 
 function bindSwitch(id, apply) {
@@ -411,12 +486,14 @@ bindSwitch("highest", applyQuality);
 bindSwitch("pause", applyPause);
 bindSwitch("ontop", applyOnTop);
 bindSwitch("sleep", () => run("set_sleep", { enabled: prefs.sleep }));
-for (const id of ["start", "corner"]) {
+for (const id of ["start", "corner", "scene"]) {
   $(id).onchange = (e) => {
     prefs[id] = e.target.value;
     savePrefs();
+    applyScene();
   };
 }
+$("scene").value = prefs.scene;
 $("corner").value = prefs.corner;
 
 // Windows garde ce réglage : on relit toujours son état réel.
@@ -489,11 +566,13 @@ $("update-install").onclick = async () => {
 (async () => {
   document.body.classList.add("opening");
   renderFavorites();
+  applyScene();
   applyAdblock(); // avant tout : open() attend le bloqueur
   servicesChanged();
   const ready = Promise.all([
     applyQuality(),
     applyPause(),
+    applySound(),
     run("set_sleep", { enabled: prefs.sleep }),
     ...Object.keys(prefs.pages).filter(byId).map((id) => run("set_page_options", { id, ...page(id) })),
     listen("state", (e) => render(e.payload)),

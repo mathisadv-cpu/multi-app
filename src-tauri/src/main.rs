@@ -69,6 +69,26 @@ enum Quality {
     Highest,
 }
 
+/// Rendu sonore, en décibels par bande (voir audio.js).
+#[derive(Clone, Copy, Default, PartialEq, Serialize, serde::Deserialize)]
+struct Sound {
+    bass: f64,
+    voice: f64,
+    treble: f64,
+    /// Rapproche les passages forts et faibles.
+    level: bool,
+}
+
+impl Sound {
+    fn json(&self) -> String {
+        serde_json::to_string(self).unwrap_or_default()
+    }
+
+    fn apply(&self, webview: &tauri::Webview) {
+        let _ = webview.eval(format!("window.__multiappSound?.({})", self.json()));
+    }
+}
+
 #[derive(Clone, Default, PartialEq, Serialize)]
 struct Snapshot {
     active: Option<String>,
@@ -80,7 +100,10 @@ struct Snapshot {
     #[serde(skip)]
     quality: Quality,
     #[serde(skip)]
-    light: bool,
+    sound: Sound,
+    /// Couleur affichée avant qu'une page ne se dessine (--bg dans ui/style.css).
+    #[serde(skip)]
+    backdrop: (u8, u8, u8),
     #[serde(skip)]
     theme: String,
     #[serde(skip)]
@@ -114,9 +137,8 @@ impl Shell {
     }
 }
 
-/// Couleur affichée avant qu'une page ne se dessine (--bg dans ui/style.css).
-fn backdrop(light: bool) -> Color {
-    if light { Color(243, 238, 248, 255) } else { Color(21, 16, 28, 255) }
+fn color((r, g, b): (u8, u8, u8)) -> Color {
+    Color(r, g, b, 255)
 }
 
 /// Modifie l'état puis prévient l'interface (hors verrou).
@@ -174,7 +196,7 @@ fn create_service(app: &AppHandle, service: &'static Service, url: Url) -> Resul
     let options = app.state::<Shell>().snapshot();
 
     let mut builder = WebviewBuilder::new(service.id, WebviewUrl::External(url))
-        .background_color(backdrop(options.light))
+        .background_color(color(options.backdrop))
         .zoom_hotkeys_enabled(true)
         // Doit être identique sur toutes les webviews, qui partagent le même profil.
         .browser_extensions_enabled(true)
@@ -186,8 +208,16 @@ fn create_service(app: &AppHandle, service: &'static Service, url: Url) -> Resul
                     tab.loading = loading;
                 }
             });
-            if !loading && webview.state::<Shell>().snapshot().mini {
+            if loading {
+                return;
+            }
+            let state = webview.state::<Shell>().snapshot();
+            if state.mini {
                 mini::frame_player(webview.app_handle(), service.id, true);
+            }
+            // Le script date de la création de la vue : les réglages ont pu changer depuis.
+            if service.sound() {
+                state.sound.apply(&webview);
             }
         })
         .on_document_title_changed(move |webview, title| {
@@ -226,6 +256,11 @@ fn create_service(app: &AppHandle, service: &'static Service, url: Url) -> Resul
         // Tous les cadres : certains lecteurs sont dans une iframe.
         builder = builder.initialization_script_for_all_frames(
             include_str!("screen.js").replacen("= __DOMAINS__", &format!("= {domains}"), 1),
+        );
+    }
+    if service.sound() {
+        builder = builder.initialization_script(
+            include_str!("audio.js").replacen("= __SOUND__", &format!("= {}", options.sound.json()), 1),
         );
     }
     // Twitch colle ses pubs dans le flux vidéo : uBlock ne peut pas les retirer.
@@ -492,14 +527,14 @@ async fn set_adblock(app: AppHandle, enabled: bool) -> Result {
 
 /// Applique le thème à l'interface et aux sites qui suivent celui du système.
 #[tauri::command]
-async fn set_theme(app: AppHandle, theme: String, light: bool) -> Result {
+async fn set_theme(app: AppHandle, theme: String, backdrop: (u8, u8, u8)) -> Result {
     {
         let shell = app.state::<Shell>();
         let mut state = shell.state.lock().unwrap();
-        state.light = light;
+        state.backdrop = backdrop;
         state.theme = theme.clone();
     }
-    main_window(&app)?.set_background_color(Some(backdrop(light))).map_err(err)?;
+    main_window(&app)?.set_background_color(Some(color(backdrop))).map_err(err)?;
     #[cfg(windows)]
     theme::apply(&app, &theme)?;
     #[cfg(not(windows))]
@@ -523,6 +558,19 @@ async fn set_quality(app: AppHandle, quality: Quality) -> Result {
         };
         if concerned && app.get_webview(service.id).is_some() {
             do_close(&app, service.id)?;
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn set_sound(app: AppHandle, sound: Sound) -> Result {
+    let band = |gain: f64| if gain.is_finite() { gain.clamp(-12.0, 12.0) } else { 0.0 };
+    let sound = Sound { bass: band(sound.bass), voice: band(sound.voice), treble: band(sound.treble), ..sound };
+    app.state::<Shell>().state.lock().unwrap().sound = sound;
+    for service in services::SERVICES.iter().filter(|s| s.sound()) {
+        if let Some(webview) = app.get_webview(service.id) {
+            sound.apply(&webview);
         }
     }
     Ok(())
@@ -604,6 +652,7 @@ fn main() {
             set_adblock,
             set_theme,
             set_quality,
+            set_sound,
             set_always_on_top,
             get_autostart,
             set_autostart,

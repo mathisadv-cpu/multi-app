@@ -21,10 +21,14 @@
 - **Minuteur de veille** : tout se met en pause à l'heure choisie.
 - **Changement rapide** : un clic ou un raccourci suffit, et la vidéo se met en pause quand tu changes de service. Les services en arrière-plan passent en veille.
 - **À ton goût** : ordre des services, zoom et son de chacun, page de démarrage.
-- **Belle qualité** : décodage matériel et au choix, 1080p automatique ou la plus haute définition disponible (jusqu'à la 8K) sur YouTube et Twitch.
+- **Belle qualité** : décodage matériel et au choix, 1080p automatique ou la plus haute définition disponible (jusqu'à la 8K) sur YouTube et Twitch. Les services de films et séries voient un écran 8K, mais choisissent eux-mêmes leur définition.
 - **Bloqueur de publicités intégré** : il se coupe en un clic dans les réglages.
-- **Thème clair, sombre ou comme Windows**.
+- **Des thèmes de couleurs** : Violet, Océan, Lagon, Émeraude, Soleil, Braise, Rose et Minuit, en clair, en sombre ou comme Windows.
+- **Un accueil vivant** : aurore ou étoiles en arrière-plan, qui s'arrêtent dès qu'un service s'ouvre.
+- **Son à régler** : graves, voix, aigus et volume équilibré, avec des rendus tout prêts (Cinéma, Musique, Voix claires, Basses profondes, Nuit). Sur YouTube, Twitch, Arte et France TV.
 - **Mises à jour depuis l'app** : quand une nouvelle version sort, un bouton l'installe.
+
+<img src="docs/themes.png" alt="Huit thèmes de couleurs : Violet, Océan, Lagon, Émeraude, Soleil, Braise, Rose et Minuit">
 
 | Thème clair | Réglages |
 |---|---|
@@ -61,6 +65,7 @@ Il faut Windows 10 ou 11 en 64 bits. L'app a été testée sur Windows 11.
 
 - Les services payants demandent ton propre abonnement.
 - Tu te connectes directement sur le site de chaque service. Multi App ne lit pas et n'enregistre pas tes mots de passe.
+- La HD et la 4K des services payants dépendent de ton abonnement et de la protection HDCP de tes écrans. Les réglages indiquent si elle est active.
 - Sur Twitch, une publicité retirée peut laisser un court écran d'attente.
 
 ## Composants utilisés

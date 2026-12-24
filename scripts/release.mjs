@@ -8,7 +8,9 @@ const tauri = join(import.meta.dirname, "..", "src-tauri");
 const { version, plugins } = JSON.parse(readFileSync(join(tauri, "tauri.conf.json"), "utf8"));
 const repo = new URL(plugins.updater.endpoints[0]).pathname.split("/").slice(1, 3).join("/");
 const built = join(tauri, "target", "release", "bundle", "nsis", `Multi App_${version}_x64-setup.exe`);
-const notes = process.argv[2] ?? `Version ${version}`;
+// npm coupe un texte de plusieurs lignes : dans ce cas, donner un fichier .md.
+const given = process.argv[2] ?? `Version ${version}`;
+const notes = given.endsWith(".md") ? readFileSync(given, "utf8") : given;
 
 const out = mkdtempSync(join(tmpdir(), "multi-app-"));
 const name = `MultiApp_${version}_x64-setup.exe`;

@@ -30,6 +30,7 @@
     "allow-set-adblock",
     "allow-set-theme",
     "allow-set-quality",
+    "allow-set-sound",
     "allow-set-always-on-top",
     "allow-get-autostart",
     "allow-set-autostart",

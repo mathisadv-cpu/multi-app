@@ -20,6 +20,7 @@ fn main() {
         "set_adblock",
         "set_theme",
         "set_quality",
+        "set_sound",
         "set_always_on_top",
         "get_autostart",
         "set_autostart",

@@ -42,6 +42,8 @@
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/></symbol>
   </svg>
 
+  <div class="backdrop" id="backdrop" aria-hidden="true"><i></i><i></i><i></i><b></b><b></b></div>
+
   <header class="titlebar" data-tauri-drag-region>
     <div class="nav" id="nav" hidden>
       <button data-nav="back" title="Page précédente"><svg><use href="#i-back"/></svg></button>
@@ -123,6 +125,20 @@
               <span>Comme Windows</span>
             </label>
           </div>
+          <div class="colors" role="radiogroup" aria-label="Couleurs">
+            <label class="color" data-swatch="violet"><input type="radio" name="color" value="violet"><i></i><span>Violet</span></label>
+            <label class="color" data-swatch="ocean"><input type="radio" name="color" value="ocean"><i></i><span>Océan</span></label>
+            <label class="color" data-swatch="lagon"><input type="radio" name="color" value="lagon"><i></i><span>Lagon</span></label>
+            <label class="color" data-swatch="emeraude"><input type="radio" name="color" value="emeraude"><i></i><span>Émeraude</span></label>
+            <label class="color" data-swatch="soleil"><input type="radio" name="color" value="soleil"><i></i><span>Soleil</span></label>
+            <label class="color" data-swatch="braise"><input type="radio" name="color" value="braise"><i></i><span>Braise</span></label>
+            <label class="color" data-swatch="rose"><input type="radio" name="color" value="rose"><i></i><span>Rose</span></label>
+            <label class="color" data-swatch="minuit"><input type="radio" name="color" value="minuit"><i></i><span>Minuit</span></label>
+          </div>
+          <label class="option" for="scene">
+            <span><strong>Arrière-plan</strong><small>L'animation s'arrête dès que tu ouvres un service.</small></span>
+            <select id="scene"><option value="aurora">Aurore</option><option value="stars">Étoiles</option><option value="still">Sans animation</option></select>
+          </label>
           <p class="hint">Les sites qui suivent le thème du système, comme YouTube, peuvent changer aussi.</p>
         </fieldset>
         <fieldset>
@@ -150,6 +166,23 @@
           </label>
         </fieldset>
         <fieldset>
+          <legend>Son</legend>
+          <label class="option" for="preset">
+            <span><strong>Rendu sonore</strong><small>Sur YouTube, Twitch, Arte et France TV. Les services payants protègent leur son.</small></span>
+            <select id="preset"><option value="original">Original</option><option value="cinema">Cinéma</option><option value="music">Musique</option><option value="voices">Voix claires</option><option value="bass">Basses profondes</option><option value="night">Nuit</option><option value="custom" hidden>Personnalisé</option></select>
+          </label>
+          <div class="bands">
+            <label for="bass">Graves</label><input type="range" id="bass" min="-8" max="8" step="1"><output for="bass"></output>
+            <label for="voice">Voix</label><input type="range" id="voice" min="-8" max="8" step="1"><output for="voice"></output>
+            <label for="treble">Aigus</label><input type="range" id="treble" min="-8" max="8" step="1"><output for="treble"></output>
+          </div>
+          <label class="option" for="level">
+            <span><strong>Volume équilibré</strong><small>Remonte les passages faibles et calme les plus forts.</small></span>
+            <input type="checkbox" id="level" role="switch">
+          </label>
+          <p class="hint" id="audio-info" hidden></p>
+        </fieldset>
+        <fieldset>
           <legend>Fenêtre et démarrage</legend>
           <label class="option" for="autostart">
             <span><strong>Lancer avec Windows</strong><small>Multi App s'ouvre quand tu allumes ton PC.</small></span>
@@ -168,15 +201,15 @@
             <select id="corner"><option value="bottom-right">En bas à droite</option><option value="bottom-left">En bas à gauche</option><option value="top-right">En haut à droite</option><option value="top-left">En haut à gauche</option></select>
           </label>
         </fieldset>
-        <fieldset>
+        <fieldset class="full">
           <legend>Raccourcis</legend>
           <dl>
-            <dt><kbd>Ctrl</kbd> <kbd>1</kbd> à <kbd>9</kbd></dt><dd>Ouvrir un service</dd>
-            <dt><kbd>Ctrl</kbd> <kbd>K</kbd></dt><dd>Chercher</dd>
-            <dt><kbd>Ctrl</kbd> <kbd>M</kbd></dt><dd>Mini-lecteur</dd>
-            <dt><kbd>Ctrl</kbd> <kbd>H</kbd></dt><dd>Accueil</dd>
-            <dt><kbd>Ctrl</kbd> <kbd>W</kbd></dt><dd>Fermer le service affiché</dd>
-            <dt><kbd>F11</kbd></dt><dd>Plein écran</dd>
+            <div><dt><kbd>Ctrl</kbd> <kbd>1</kbd> à <kbd>9</kbd></dt><dd>Ouvrir un service</dd></div>
+            <div><dt><kbd>Ctrl</kbd> <kbd>K</kbd></dt><dd>Chercher</dd></div>
+            <div><dt><kbd>Ctrl</kbd> <kbd>M</kbd></dt><dd>Mini-lecteur</dd></div>
+            <div><dt><kbd>Ctrl</kbd> <kbd>H</kbd></dt><dd>Accueil</dd></div>
+            <div><dt><kbd>Ctrl</kbd> <kbd>W</kbd></dt><dd>Fermer le service affiché</dd></div>
+            <div><dt><kbd>F11</kbd></dt><dd>Plein écran</dd></div>
           </dl>
         </fieldset>
         <fieldset class="full">
