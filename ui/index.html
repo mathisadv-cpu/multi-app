@@ -6,6 +6,7 @@
   <title>Multi App</title>
   <script src="theme.js"></script>
   <link rel="stylesheet" href="style.css">
+  <script src="networks.js" defer></script>
   <script src="upscaler.js" defer></script>
   <script src="app.js" defer></script>
 </head>
@@ -157,15 +158,6 @@
             <input type="checkbox" id="highest" role="switch">
           </label>
           <p class="hint" id="hdcp" hidden></p>
-          <label class="option" for="upscale">
-            <span><strong>Upscaler vidéo</strong><small>Ta carte graphique agrandit et affine l'image. Sur YouTube, Twitch, TikTok, Arte et France TV.</small></span>
-            <select id="upscale"><option value="1">Désactivé</option><option value="2">Jusqu'à ×2</option><option value="4">Jusqu'à ×4</option><option value="6">Jusqu'à ×6</option><option value="8">Jusqu'à ×8</option></select>
-          </label>
-          <label class="option sub" for="sharp">
-            <span><strong>Netteté</strong><small>Baisse-la si l'image paraît trop dure.</small></span>
-            <select id="sharp"><option value="0.35">Douce</option><option value="0.7">Normale</option><option value="1">Forte</option></select>
-          </label>
-          <p class="hint" id="upscale-info" hidden></p>
           <label class="option" for="pause">
             <span><strong>Pause en changeant de service</strong><small>À couper pour garder YouTube ou Twitch en fond sonore.</small></span>
             <input type="checkbox" id="pause" role="switch">
@@ -174,6 +166,39 @@
             <span><strong>Veille des services en arrière-plan</strong><small>Libère le processeur et la mémoire. Marche avec la pause automatique.</small></span>
             <input type="checkbox" id="sleep" role="switch">
           </label>
+        </fieldset>
+        <fieldset>
+          <legend>Image</legend>
+          <p class="hint">Ta carte graphique améliore les vidéos de YouTube, Twitch, TikTok, Arte et France TV. Les services payants protègent les leurs.</p>
+          <label class="option" for="upscale">
+            <span><strong>Upscaler vidéo</strong><small>Agrandit les vidéos plus petites que ton écran, sans le flou habituel.</small></span>
+            <select id="upscale"><option value="1">Désactivé</option><option value="2">Jusqu'à ×2</option><option value="4">Jusqu'à ×4</option><option value="6">Jusqu'à ×6</option><option value="8">Jusqu'à ×8</option></select>
+          </label>
+          <label class="option sub" for="method">
+            <span><strong>Méthode</strong><small>L'IA redessine les détails fins. La méthode classique demande moins à ta carte.</small></span>
+            <select id="method"><option value="ai">IA</option><option value="classic">Classique</option></select>
+          </label>
+          <label class="option sub" for="sharp">
+            <span><strong>Netteté</strong><small>Baisse-la si l'image paraît trop dure.</small></span>
+            <select id="sharp"><option value="0.35">Douce</option><option value="0.7">Normale</option><option value="1">Forte</option></select>
+          </label>
+          <label class="option" for="clean">
+            <span><strong>Nettoyage</strong><small>Efface les petits carrés, le bruit et les bandes des vidéos très compressées. Peut adoucir les détails.</small></span>
+            <select id="clean"><option value="0">Désactivé</option><option value="0.3">Léger</option><option value="1">Fort</option></select>
+          </label>
+          <label class="option" for="shrink">
+            <span><strong>4K et 8K affinées</strong><small>Garde plus de détails quand la vidéo est plus grande que ton écran.</small></span>
+            <input type="checkbox" id="shrink" role="switch">
+          </label>
+          <label class="option" for="smooth">
+            <span><strong>Images générées (frame gen)</strong><small>Rend les mouvements beaucoup plus fluides, mais peut légèrement dégrader l'image autour des objets rapides.</small></span>
+            <select id="smooth">
+              <option value="0">Désactivé</option>
+              <optgroup label="Images par seconde"><option value="60">60 images/s</option><option value="120">120 images/s</option><option value="240">240 images/s</option></optgroup>
+              <optgroup label="Multiplier celles de la vidéo"><option value="x2">×2</option><option value="x3">×3</option><option value="x4">×4</option><option value="x5">×5</option><option value="x6">×6</option><option value="x8">×8</option></optgroup>
+            </select>
+          </label>
+          <p class="hint" id="upscale-info" hidden></p>
         </fieldset>
         <fieldset>
           <legend>Son</legend>
@@ -241,5 +266,24 @@
 
   <p class="toast" id="toast" role="alert" hidden></p>
 
+  <dialog class="news" id="news" aria-labelledby="news-title">
+    <h2 id="news-title">Nouveautés de la version 1.7</h2>
+    <div class="news-demo" aria-hidden="true">
+      <span>24 images/s</span><i class="jerky"></i>
+      <span>Images générées</span><i class="fluid"></i>
+    </div>
+    <dl>
+      <dt>Images générées, ou « frame gen »</dt>
+      <dd>Ta carte graphique crée des images entre celles de la vidéo. Les mouvements deviennent beaucoup plus fluides, jusqu'à 240 images/s si ton écran le permet. L'image peut se déformer un peu autour des objets rapides.</dd>
+      <dt>Upscaler par IA</dt>
+      <dd>Un petit réseau de neurones redessine les détails fins des vidéos plus petites que ton écran.</dd>
+      <dt>Nettoyage</dt>
+      <dd>Efface les petits carrés, le bruit et les bandes des vidéos très compressées.</dd>
+      <dt>4K et 8K affinées</dt>
+      <dd>Garde plus de détails quand la vidéo est plus grande que ton écran.</dd>
+    </dl>
+    <p>Si ton upscaler était déjà activé, il utilise maintenant l'IA. Les autres options sont coupées au départ : elles t'attendent dans Réglages, partie Image. Ça marche sur YouTube, Twitch, TikTok, Arte et France TV, mais pas sur les services payants, qui protègent leurs vidéos.</p>
+    <form method="dialog"><button value="settings">Ouvrir les réglages</button><button class="main" value="close" autofocus>Fermer</button></form>
+  </dialog>
 </body>
 </html>

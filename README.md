@@ -12,6 +12,25 @@
 
 </div>
 
+## Nouveautés de la version 1.7
+
+La carte graphique améliore les vidéos de YouTube, Twitch, TikTok, Arte et France TV. Tout se règle dans **Réglages**, partie **Image**, et les nouvelles options sont coupées au départ.
+
+- **Images générées (« frame gen »)** : une vidéo contient souvent 24, 30 ou 60 images par seconde. L'app suit le mouvement entre deux images et crée celles qui manquent, pour des mouvements beaucoup plus fluides. Au choix : 60, 120 ou 240 images/s, ou ×2 à ×8, dans la limite de ton écran. L'image peut se dégrader un peu autour des objets rapides, et elle arrive avec une image de retard sur le son.
+- **Upscaler par IA** : un petit réseau de neurones redessine les détails fins des vidéos plus petites que ton écran, jusqu'à ×8.
+- **Nettoyage** : efface les petits carrés, le bruit et les bandes des vidéos très compressées. Il peut adoucir les détails d'une vidéo déjà propre.
+- **4K et 8K affinées** : garde plus de détails quand la vidéo est plus grande que ton écran.
+
+La carte est testée avant l'activation, et l'app réduit le travail toute seule si elle ne suit plus. Les services payants protègent leurs vidéos : ces options n'y agissent pas.
+
+<img src="docs/image.png" alt="Réglages de l'image : upscaler, méthode, netteté, nettoyage, 4K et 8K affinées, images générées">
+
+**Une vidéo en 360p, sans puis avec l'upscaler par IA**
+
+<img src="docs/upscaler.png" alt="Détail d'une vidéo 360p : à gauche l'image d'origine, à droite l'image redessinée par l'IA">
+
+<sub>Image : Big Buck Bunny, © Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)</sub>
+
 ## Ce que fait l'app
 
 - **Tout au même endroit** : chaque service s'ouvre dans la fenêtre de l'app, sans passer par ton navigateur. ADN, Arte, France TV, HBO Max, Canal+ et Spotify s'ajoutent depuis les réglages.
@@ -22,7 +41,7 @@
 - **Changement rapide** : un clic ou un raccourci suffit, et la vidéo se met en pause quand tu changes de service. Les services en arrière-plan passent en veille.
 - **À ton goût** : ordre des services, zoom et son de chacun, page de démarrage.
 - **Belle qualité** : décodage matériel et au choix, 1080p automatique ou la plus haute définition disponible (jusqu'à la 8K) sur YouTube et Twitch. Les services de films et séries voient un écran 8K, mais choisissent eux-mêmes leur définition.
-- **Upscaler vidéo** : la carte graphique agrandit et affine l'image, jusqu'à ×8 et dans la limite de la taille de l'écran. Sur YouTube, Twitch, TikTok, Arte et France TV, après un test automatique de la carte.
+- **Image améliorée par la carte graphique** : upscaler par IA, nettoyage, 4K affinée et images générées jusqu'à 240 par seconde (voir plus haut).
 - **Bloqueur de publicités intégré** : il se coupe en un clic dans les réglages.
 - **Des thèmes de couleurs** : Violet, Océan, Lagon, Émeraude, Soleil, Braise, Rose et Minuit, en clair, en sombre ou comme Windows.
 - **Un accueil vivant** : aurore ou étoiles en arrière-plan, qui s'arrêtent dès qu'un service s'ouvre.
@@ -30,12 +49,6 @@
 - **Mises à jour depuis l'app** : quand une nouvelle version sort, un bouton l'installe.
 
 <img src="docs/themes.png" alt="Huit thèmes de couleurs : Violet, Océan, Lagon, Émeraude, Soleil, Braise, Rose et Minuit">
-
-**Une vidéo en 360p, sans puis avec l'upscaler**
-
-<img src="docs/upscaler.png" alt="Détail d'une vidéo 360p : à gauche l'image d'origine, à droite l'image affinée par l'upscaler">
-
-<sub>Image : Big Buck Bunny, © Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)</sub>
 
 | Thème clair | Réglages |
 |---|---|
@@ -80,6 +93,7 @@ Il faut Windows 10 ou 11 en 64 bits. L'app a été testée sur Windows 11.
 - [Rust](https://www.rust-lang.org), [Tauri 2](https://tauri.app) et Microsoft WebView2
 - [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home), licence GPLv3, non modifié
 - [FidelityFX Super Resolution 1.0](https://github.com/GPUOpen-Effects/FidelityFX-FSR) d'AMD, licence MIT, adapté en WebGL
+- [ArtCNN](https://github.com/Artoriuz/ArtCNN), réseau de neurones de João Chrisóstomo, licence MIT, adapté en WebGL
 - [TwitchAdSolutions](https://github.com/pixeltris/TwitchAdSolutions), licence MIT
 
 ## Licence

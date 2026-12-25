@@ -119,7 +119,12 @@ body.mini main { grid-column: 2; }
 .rail-item { position: relative; }
 .rail-button { position: relative; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; color: var(--muted); transition: background .15s, color .15s, transform .2s var(--ease); }
 .rail-button svg { width: 22px; height: 22px; transition: transform .25s var(--ease); }
-.rail-button:hover svg { transform: scale(1.14); }
+.rail-button:hover svg { transform: scale(1.14); animation: hop .5s var(--ease); }
+.rail-item.active .rail-button svg { animation: land .45s var(--ease); }
+#open-settings:hover svg { animation-name: tilt; }
+@keyframes hop { 30% { transform: translateY(-5px) scale(1.18) rotate(-7deg); } 60% { transform: translateY(1px) scale(1.1) rotate(4deg); } }
+@keyframes land { 0% { transform: scale(.6); } 60% { transform: scale(1.18); } }
+@keyframes tilt { 35% { transform: scale(1.14) rotate(-14deg); } 70% { transform: scale(1.14) rotate(9deg); } }
 .rail-button:hover { background: var(--hover); color: var(--text); }
 .rail-button:active { transform: scale(.93); }
 .rail-item.running .rail-button { color: var(--text); }
@@ -220,6 +225,7 @@ body.opening .panel { animation: rise .6s var(--ease) backwards; animation-delay
 fieldset { min-width: 0; border: 0; padding: 0 22px 18px; border-radius: 20px; background: var(--raised); }
 legend { float: left; width: 100%; padding: 18px 0 8px; font: 600 18px/1.2 "Segoe UI Variable Display", "Segoe UI", sans-serif; }
 legend + * { clear: both; }
+legend + .hint { margin: 0 0 10px; }
 .option + .hint { margin: 2px 0 14px; }
 .hint { margin-top: 14px; font-size: 13px; color: var(--muted); }
 .themes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding-top: 6px; }
@@ -283,6 +289,25 @@ kbd { font: inherit; font-size: 12px; padding: 2px 7px; border-radius: 5px; back
 .secondary { flex: none; padding: 9px 18px; border-radius: 10px; background: var(--hover); font-weight: 600; }
 .secondary:hover { box-shadow: inset 0 0 0 1px var(--off); }
 :disabled { opacity: .55; }
+.news { width: min(720px, calc(100vw - 48px)); max-height: calc(100vh - 64px); margin: auto; padding: 22px 28px 20px; border: 1px solid var(--line); border-radius: 22px; background: var(--solid); color: var(--text); overflow: auto; }
+.news[open] { animation: enter .4s var(--ease); }
+.news::backdrop { background: rgb(0 0 0 / .55); }
+.news h2 { font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
+.news dl { display: block; padding: 0; }
+.news-demo { overflow: hidden; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px 18px; margin: 12px 0; padding: 10px 18px; border-radius: 14px; background: var(--raised); font-size: 13px; color: var(--muted); }
+.news-demo i { position: relative; height: 18px; margin-right: 18px; }
+.news-demo i::before { content: ""; position: absolute; left: 0; width: 18px; height: 18px; border-radius: 50%; background: var(--tint); }
+.news-demo i { animation: glide 1.6s linear infinite alternate; }
+.news-demo .jerky { animation-timing-function: steps(12); }
+@keyframes glide { to { transform: translateX(calc(100% - 18px)); } }
+.news dt { width: auto; margin-top: 8px; font-weight: 600; }
+.news dd { margin: 2px 0 0; color: var(--muted); }
+.news p { margin: 12px 0 14px; }
+.news form { display: flex; justify-content: flex-end; gap: 10px; }
+.news form button { padding: 10px 18px; border-radius: 12px; font-weight: 600; background: var(--raised); color: var(--text); }
+.news form button:hover { background: var(--hover); }
+.news form .main { background: var(--tint); color: var(--tint-ink); }
+.news form .main:hover { filter: brightness(1.12); background: var(--tint); }
 .toast { position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%); padding: 12px 18px; border-radius: 10px; background: #fff; color: #7c1020; box-shadow: 0 8px 30px rgb(0 0 0 / .35); }
 
 @media (max-height: 640px) { .rail-services { gap: 0; } .rail-button { height: 42px; } .rail-item.running::before { top: 18px; } .rail-item.active::before { top: 9px; } }

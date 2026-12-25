@@ -1,22 +1,23 @@
-// Agrandit une image sur la carte graphique, avec les algorithmes EASU (contours) et RCAS (netteté)
-// de FidelityFX Super Resolution 1.0. Copyright (c) 2021 Advanced Micro Devices, Inc., licence MIT.
+// Améliore les images d'une vidéo sur la carte graphique : nettoyage, agrandissement, réduction, images intermédiaires.
+// EASU (contours) et RCAS (netteté) viennent de FidelityFX Super Resolution 1.0.
+// Copyright (c) 2021 Advanced Micro Devices, Inc., licence MIT. Le réseau de neurones est décrit dans networks.js.
 // Utilisé par l'interface (test de la carte) et, via main.rs, par src-tauri/src/upscale.js.
 const createUpscaler = (canvas) => {
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, powerPreference: "high-performance" });
-  if (!gl) return null;
+  if (!gl?.getExtension("EXT_color_buffer_float")) return null;
 
   const HEAD = `#version 300 es
 precision highp float;
+precision highp int;
 precision highp sampler2D;
 uniform sampler2D image;
 uniform vec2 size; // taille de sortie
 uniform float sharp;
-uniform bool flip;
+uniform float strength;
 out vec4 color;
 ivec2 edge;
 vec3 at(ivec2 p) { return texelFetch(image, clamp(p, ivec2(0), edge), 0).rgb; }
 float luma(vec3 c) { return .5 * c.r + c.g + .5 * c.b; }
-vec2 here() { return flip ? vec2(gl_FragCoord.x, size.y - gl_FragCoord.y) : gl_FragCoord.xy; }
 `;
   const EASU = `${HEAD}
 void tap(inout vec3 sum, inout float total, vec2 off, vec2 dir, vec2 len, float lobe, float clip, vec3 c) {
@@ -38,7 +39,7 @@ void edges(inout vec2 dir, inout float len, float w, float a, float b, float c, 
 void main() {
   ivec2 source = textureSize(image, 0);
   edge = source - 1;
-  vec2 p = here() * vec2(source) / size - .5;
+  vec2 p = gl_FragCoord.xy * vec2(source) / size - .5;
   ivec2 o = ivec2(floor(p));
   p -= vec2(o);
   vec3 b = at(o + ivec2(0, -1)), c = at(o + ivec2(1, -1));
@@ -80,7 +81,7 @@ void main() {
   const RCAS = `${HEAD}
 void main() {
   edge = textureSize(image, 0) - 1;
-  ivec2 p = ivec2(here());
+  ivec2 p = ivec2(gl_FragCoord.xy);
   vec3 b = at(p + ivec2(0, -1)), d = at(p + ivec2(-1, 0)), e = at(p), f = at(p + ivec2(1, 0)), h = at(p + ivec2(0, 1));
   vec3 low = min(min(b, d), min(f, h)), high = max(max(b, d), max(f, h));
   vec3 under = min(low, e) / max(4. * high, 1e-4);
@@ -94,6 +95,157 @@ void main() {
   color = vec4((lobe * (b + d + f + h) + e) / (4. * lobe + 1.), 1);
 }`;
 
+
+  // Nettoyage : lisse les petits écarts (blocs, bruit) sans toucher aux contours, puis efface les bandes des dégradés.
+  const CLEAN = `${HEAD}
+float noise(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
+void main() {
+  edge = textureSize(image, 0) - 1;
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  vec3 middle = at(p), sum = vec3(0);
+  float total = 0.;
+  for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
+    vec3 c = at(p + ivec2(x, y)), gap = c - middle;
+    float w = exp(-float(x * x + y * y) / 4.5 - dot(gap, gap) / (strength * strength));
+    sum += c * w;
+    total += w;
+  }
+  vec3 smoothed = sum / total;
+  float angle = 6.2831853 * noise(gl_FragCoord.xy), reach = 4. + 12. * noise(gl_FragCoord.yx + 17.);
+  ivec2 a = ivec2(round(vec2(cos(angle), sin(angle)) * reach)), b = ivec2(-a.y, a.x);
+  vec3 c0 = at(p + a), c1 = at(p - a), c2 = at(p + b), c3 = at(p - b);
+  vec3 far = max(max(abs(c0 - smoothed), abs(c1 - smoothed)), max(abs(c2 - smoothed), abs(c3 - smoothed)));
+  float even = 1. - smoothstep(.5, 1., max(far.r, max(far.g, far.b)) / (strength * .3));
+  color = vec4(mix(smoothed, (c0 + c1 + c2 + c3) * .25, even), 1);
+}`;
+
+  // Réduction soignée : chaque pixel de l'écran résume tous ceux qu'il recouvre, en lumière linéaire.
+  const SHRINK = `${HEAD}
+uniform bool vertical;
+float weight(float x) { x = abs(x); return x < 1. ? (1.5 * x - 2.5) * x * x + 1. : x < 2. ? ((-.5 * x + 2.5) * x - 4.) * x + 2. : 0.; }
+void main() {
+  ivec2 source = textureSize(image, 0);
+  edge = source - 1;
+  float ratio = max(vertical ? float(source.y) / size.y : float(source.x) / size.x, 1.);
+  float middle = vertical ? gl_FragCoord.y * float(source.y) / size.y : gl_FragCoord.x * float(source.x) / size.x;
+  int first = int(floor(middle - 2. * ratio)), last = int(ceil(middle + 2. * ratio));
+  vec3 sum = vec3(0);
+  float total = 0.;
+  for (int i = first; i <= last; i++) {
+    float w = weight((float(i) + .5 - middle) / ratio);
+    vec3 c = vertical ? at(ivec2(gl_FragCoord.x, i)) : at(ivec2(i, gl_FragCoord.y));
+    sum += w * (vertical ? c : c * c);
+    total += w;
+  }
+  sum /= total;
+  color = vec4(vertical ? sqrt(max(sum, 0.)) : sum, 1);
+}`;
+
+  // Réseau : la luminance redessinée remplace celle d'un agrandissement ordinaire, qui garde les couleurs.
+  const ASSEMBLE = `${HEAD}
+uniform sampler2D detail;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  vec3 base = texture(image, gl_FragCoord.xy / size).rgb;
+  float light = clamp(texelFetch(detail, p / 2, 0)[(p.y & 1) * 2 + (p.x & 1)], 0., 1.);
+  color = vec4(clamp(base + light - dot(base, vec3(.2126, .7152, .0722)), 0., 1.), 1);
+}`;
+
+  const LUMA = `${HEAD}
+uniform bool first;
+void main() {
+  vec3 c = texture(image, gl_FragCoord.xy / size).rgb;
+  color = vec4(first ? dot(c, vec3(.2126, .7152, .0722)) : c.r);
+}`;
+  // Mouvement de chaque point entre deux images, affiné d'une petite taille vers la grande.
+  // Les comparaisons se font en damier : un point sur deux suffit.
+  const FLOW = `${HEAD}
+uniform sampler2D other;
+uniform sampler2D coarse;
+uniform bool start;
+vec2 texel;
+float base[25];
+float cost(vec2 uv, vec2 v) {
+  float sum = 0.;
+  for (int i = 0; i < 25; i += 2) sum += abs(base[i] - texture(other, uv + (v + vec2(i % 5 - 2, i / 5 - 2)) * texel).r);
+  return sum / 13.;
+}
+void main() {
+  texel = 1. / size;
+  vec2 uv = gl_FragCoord.xy * texel;
+  for (int i = 0; i < 25; i += 2) base[i] = texture(image, uv + vec2(i % 5 - 2, i / 5 - 2) * texel).r;
+  vec2 best = vec2(0);
+  float least = cost(uv, best) - .002;
+  if (!start) {
+    vec2 cell = 1. / vec2(textureSize(coarse, 0));
+    vec2 guess = 2. * texture(coarse, uv).xy;
+    for (int i = 0; i < 9; i += 2) {
+      vec2 v = 2. * texture(coarse, uv + vec2(i % 3 - 1, i / 3 - 1) * cell * 1.5).xy;
+      float c = cost(uv, v) + .0006 * min(length(v - guess), 8.);
+      if (c < least) { least = c; best = v; }
+    }
+  }
+  for (float reach = start ? 2. : 1.; reach > .2; reach *= .5) {
+    vec2 middle = best;
+    for (int i = 0; i < 9; i++) {
+      if (i == 4) continue;
+      vec2 v = middle + vec2(i % 3 - 1, i / 3 - 1) * reach;
+      float c = cost(uv, v) + .0002;
+      if (c < least) { least = c; best = v; }
+    }
+  }
+  color = vec4(best, least, 1);
+}`;
+  // Vecteur médian, puis moyenne de ses semblables : écarte les mouvements isolés, presque toujours faux.
+  const SETTLE = `${HEAD}
+void main() {
+  edge = textureSize(image, 0) - 1;
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  vec3 all[9];
+  for (int i = 0; i < 9; i++) all[i] = at(p + ivec2(i % 3 - 1, i / 3 - 1));
+  float least = 1e9;
+  for (int i = 0; i < 9; i++) {
+    float sum = 0.;
+    for (int j = 0; j < 9; j++) sum += distance(all[i].xy, all[j].xy);
+    if (sum < least) { least = sum; color = vec4(all[i].xy, all[4].z, 1); }
+  }
+  vec3 alike = vec3(0);
+  for (int i = 0; i < 9; i++) if (distance(all[i].xy, color.xy) < 1.5) alike += vec3(all[i].xy, 1);
+  color.xy = alike.xy / alike.z;
+}`;
+  // Image intermédiaire : les deux images glissent le long du mouvement, puis se rejoignent.
+  const BLEND = `${HEAD}
+uniform sampler2D next;
+uniform sampler2D ahead;
+uniform sampler2D back;
+uniform float moment;
+uniform vec2 grid; // un vecteur du mouvement, en fraction de l'image
+void main() {
+  vec2 uv = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y) / size;
+  float t = moment;
+  vec3 before = texture(image, uv).rgb, after = texture(next, uv).rgb;
+  // Changement de plan : rien à relier, on garde l'image la plus proche.
+  float change = textureLod(ahead, vec2(.5), 20.).z;
+  if (change > .055) { color = vec4(t < .5 ? before : after, 1); return; }
+  vec2 f = texture(ahead, uv).xy * grid, b = texture(back, uv).xy * grid;
+  for (int i = 0; i < 3; i++) {
+    f = texture(ahead, uv - t * f).xy * grid;
+    b = texture(back, uv - (1. - t) * b).xy * grid;
+  }
+  vec2 f0 = uv - t * f, f1 = f0 + f, b1 = uv - (1. - t) * b, b0 = b1 + b;
+  vec3 cf0 = texture(image, f0).rgb, cf1 = texture(next, f1).rgb, cb0 = texture(image, b0).rgb, cb1 = texture(next, b1).rgb;
+  // Deux trajets possibles : celui dont les deux bouts se ressemblent le plus l'emporte, en douceur.
+  float wf = exp(-3. * abs(luma(cf0) - luma(cf1))) + 1e-4, wb = exp(-3. * abs(luma(cb0) - luma(cb1))) + 1e-4;
+  vec3 cf = mix(cf0, cf1, t), cb = mix(cb0, cb1, t);
+  color = vec4((cf * wf + cb * wb) / (wf + wb), 1);
+}`;
+  const SHOW = `${HEAD}
+float noise(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
+void main() {
+  vec3 c = texelFetch(image, ivec2(gl_FragCoord.x, size.y - gl_FragCoord.y), 0).rgb;
+  color = vec4(c + (noise(gl_FragCoord.xy) - .5) / 255., 1); // évite les bandes en passant de 10 à 8 bits
+}`;
+
   const compile = (type, code) => {
     const shader = gl.createShader(type);
     gl.shaderSource(shader, code);
@@ -101,80 +253,246 @@ void main() {
     return shader;
   };
   const vertex = compile(gl.VERTEX_SHADER, "#version 300 es\nvoid main() { gl_Position = vec4(gl_VertexID == 1 ? 3 : -1, gl_VertexID == 2 ? 3 : -1, 0, 1); }");
-  const program = (code) => {
+  const programs = new Map();
+  /** Programme compilé au premier usage : une option coupée ne coûte rien. */
+  function program(code) {
+    if (programs.has(code)) return programs.get(code);
     const p = gl.createProgram();
+    const fragment = compile(gl.FRAGMENT_SHADER, code);
     gl.attachShader(p, vertex);
-    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, code));
+    gl.attachShader(p, fragment);
     gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error("upscaler : programme refusé par la carte graphique");
-    return { p, at: Object.fromEntries(["size", "sharp", "flip"].map((name) => [name, gl.getUniformLocation(p, name)])) };
-  };
-  const enlarge = program(EASU);
-  const sharpen = program(RCAS);
-  const texture = () => {
-    const t = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, t);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    return t;
-  };
-  const input = texture();
-  const steps = [];
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`programme refusé par la carte graphique : ${gl.getShaderInfoLog(fragment)}`);
+    const uniforms = {};
+    for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) {
+      const { name, type } = gl.getActiveUniform(p, i);
+      const at = gl.getUniformLocation(p, name);
+      if (at) uniforms[name] = { at, type };
+    }
+    programs.set(code, { p, uniforms });
+    return programs.get(code);
+  }
+  const [nearest, linear] = [gl.NEAREST, gl.LINEAR].map((filter) => {
+    const sampler = gl.createSampler();
+    gl.samplerParameteri(sampler, gl.TEXTURE_MAG_FILTER, filter);
+    gl.samplerParameteri(sampler, gl.TEXTURE_MIN_FILTER, filter);
+    gl.samplerParameteri(sampler, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.samplerParameteri(sampler, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return sampler;
+  });
+  const surfaces = new Map();
+  /** Zone de travail réutilisée d'une image à l'autre, recréée si sa taille change. */
+  function surface(name, size, format = gl.RGB10_A2, count = 1, levels = 1) {
+    let s = surfaces.get(name);
+    if (s && s.size[0] === size[0] && s.size[1] === size[1]) return s;
+    if (s) discard(name);
+    s = { size, frame: gl.createFramebuffer(), textures: [] };
+    gl.bindFramebuffer(gl.FRAMEBUFFER, s.frame);
+    gl.activeTexture(gl.TEXTURE0);
+    for (let i = 0; i < count; i++) {
+      const texture = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texStorage2D(gl.TEXTURE_2D, levels, format, ...size);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, texture, 0);
+      s.textures.push(texture);
+    }
+    gl.drawBuffers(s.textures.map((_, i) => gl.COLOR_ATTACHMENT0 + i));
+    s.texture = s.textures[0];
+    surfaces.set(name, s);
+    return s;
+  }
+  function discard(name) {
+    const s = surfaces.get(name);
+    if (!s) return;
+    s.textures.forEach((texture) => gl.deleteTexture(texture));
+    gl.deleteFramebuffer(s.frame);
+    surfaces.delete(name);
+  }
+  /** Dessine avec un programme. Les textures sont passées par nom ; smooth : lues avec interpolation. */
+  function pass(code, target, textures, values = {}, smooth = false) {
+    const { p, uniforms } = program(code);
+    gl.useProgram(p);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.frame);
+    gl.viewport(0, 0, ...target.size);
+    if (uniforms.size) gl.uniform2f(uniforms.size.at, ...target.size);
+    let unit = 0;
+    for (const name in textures) {
+      if (!uniforms[name]) continue;
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, textures[name]);
+      gl.bindSampler(unit, smooth ? linear : nearest);
+      gl.uniform1i(uniforms[name].at, unit++);
+    }
+    for (const name in values) {
+      const u = uniforms[name];
+      if (!u) continue;
+      if (u.type === gl.FLOAT_VEC2) gl.uniform2f(u.at, ...values[name]);
+      else if (u.type === gl.FLOAT) gl.uniform1f(u.at, values[name]);
+      else gl.uniform1i(u.at, values[name]);
+    }
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    return target;
+  }
+
+  /* Réseau de neurones : 7 convolutions 3×3 de 16 canaux (4 textures de 4 valeurs) */
+  const networks = {};
+  function network(name) {
+    if (networks[name]) return networks[name];
+    const half = new Uint16Array(Uint8Array.from(atob(NETWORKS[name]), (c) => c.charCodeAt(0)).buffer);
+    const weights = Float32Array.from(half, (h) => {
+      const e = (h >> 10) & 31;
+      return (h >> 15 ? -1 : 1) * (e ? 2 ** (e - 15) * (1 + (h & 1023) / 1024) : (2 ** -14 * (h & 1023)) / 1024);
+    });
+    let used = 0;
+    return (networks[name] = Array.from({ length: 7 }, (_, layer) => {
+      const [inputs, outputs, width] = [layer ? 4 : 1, layer === 6 ? 1 : 4, layer ? 4 : 1];
+      const stride = 1 + inputs * 9 * width; // en vec4 : un biais, puis les poids
+      const range = (n) => [...Array(n).keys()];
+      const code = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+layout(std140) uniform Weights { vec4 w[${outputs * stride}]; };
+${range(inputs).map((i) => `uniform sampler2D t${i}, s${i};`).join("\n")}
+${range(outputs).map((o) => `layout(location = ${o}) out vec4 r${o};`).join("\n")}
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy), last = textureSize(t0, 0) - 1, q;
+  vec4 v;
+  ${range(outputs).map((o) => `vec4 a${o} = w[${o * stride}];`).join(" ")}
+  ${range(9).map((n) => `q = clamp(p + ivec2(${(n % 3) - 1}, ${Math.floor(n / 3) - 1}), ivec2(0), last);
+  ${range(inputs).map((i) => {
+    const read = !layer ? "v.x = dot(texelFetch(t0, q, 0).rgb, vec3(.2126, .7152, .0722));" : `v = texelFetch(t${i}, q, 0)${layer === 6 ? ` + texelFetch(s${i}, q, 0)` : ""};`;
+    return read + range(outputs).map((o) => {
+      const at = o * stride + 1 + (i * 9 + n) * width;
+      return `a${o} += ${range(width).map((k) => `w[${at + k}] * v.${"xyzw"[k]}`).join(" + ")};`;
+    }).join(" ");
+  }).join("\n  ")}`).join("\n  ")}
+  ${range(outputs).map((o) => `r${o} = ${layer > 0 && layer < 5 ? `max(a${o}, 0.)` : `a${o}`};`).join(" ")}
+}`;
+      const { p } = program(code);
+      gl.uniformBlockBinding(p, 0, 0);
+      const buffer = gl.createBuffer();
+      gl.bindBuffer(gl.UNIFORM_BUFFER, buffer);
+      gl.bufferData(gl.UNIFORM_BUFFER, weights.subarray(used, (used += outputs * stride * 4)), gl.STATIC_DRAW);
+      return { code, buffer };
+    }));
+  }
+  function redraw(name, source, size, target) {
+    const bank = (i, count = 4) => surface(`net${i} ${size}`, size, gl.RGBA16F, count);
+    // Deux zones servent à tour de rôle ; la première couche est gardée pour la dernière.
+    const route = [[null, 0], [0, 1], [1, 2], [2, 1], [1, 2], [2, 1], [1, 3]];
+    network(name).forEach(({ code, buffer }, layer) => {
+      const [from, to] = route[layer];
+      const textures = layer ? Object.fromEntries(bank(from).textures.map((t, i) => [`t${i}`, t])) : { t0: source };
+      if (layer === 6) bank(0).textures.forEach((t, i) => (textures[`s${i}`] = t));
+      gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, buffer);
+      pass(code, bank(to, to === 3 ? 1 : 4), textures);
+    });
+    // Couleurs lues avec interpolation ; les détails passent par texelFetch, qui l'ignore.
+    return pass(ASSEMBLE, target, { image: source, detail: bank(3, 1).texture }, {}, true);
+  }
+
+  const input = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, input);
+  for (const [key, value] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, key, value);
   gl.bindVertexArray(gl.createVertexArray());
 
-  // Une étape double au plus la taille : au-delà, EASU laisse des escaliers.
-  function plan(from, to) {
-    const sizes = [];
-    for (let [w, h] = from; w < to[0] || h < to[1]; ) sizes.push([w, h] = [Math.min(w * 2, to[0]), Math.min(h * 2, to[1])]);
-    return sizes;
+  function resize(source, to, target) {
+    const across = surface("across", [to[0], source.size[1]], gl.RGBA16F);
+    pass(SHRINK, across, { image: source.texture }, { vertical: false });
+    return pass(SHRINK, target, { image: across.texture }, { vertical: true });
   }
-  function surface(i, size) {
-    const step = (steps[i] ??= { texture: texture(), frame: gl.createFramebuffer() });
-    if (step.size?.join() !== size.join()) {
-      step.size = size;
-      gl.bindTexture(gl.TEXTURE_2D, step.texture);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, ...size, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, step.frame);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, step.texture, 0);
+
+  /* Mouvement entre l'image précédente et l'actuelle */
+  let turn = 0;
+  let ready = 0; // images consécutives de même taille déjà préparées
+  function pyramid(source, side) {
+    let size = source.size.map((n) => Math.ceil(n / 2));
+    const levels = [];
+    for (let i = 0; i === 0 || Math.min(...size) >= 12; i++) {
+      const target = surface(`luma${side} ${i}`, size, gl.R16F);
+      pass(LUMA, target, { image: i ? levels[i - 1].texture : source.texture }, { first: !i }, true);
+      levels.push(target);
+      size = size.map((n) => Math.ceil(n / 2));
     }
-    return step;
+    return levels;
   }
-  function pass({ p, at }, source, target, [w, h], sharp, flip) {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, target);
-    gl.viewport(0, 0, w, h);
-    gl.useProgram(p);
-    gl.bindTexture(gl.TEXTURE_2D, source);
-    gl.uniform2f(at.size, w, h);
-    gl.uniform1f(at.sharp, sharp);
-    gl.uniform1i(at.flip, flip);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  function track(name, from, to, finest) {
+    let coarse;
+    for (let i = from.length - 1; i >= finest; i--) {
+      const { size } = from[i];
+      const raw = surface(`${name} ${i}`, size, gl.RGBA16F);
+      pass(FLOW, raw, { image: from[i].texture, other: to[i].texture, coarse: (coarse ?? from[i]).texture }, { start: !coarse }, true);
+      const mips = i === finest ? Math.floor(Math.log2(Math.max(...size))) + 1 : 1;
+      coarse = pass(SETTLE, surface(`${name} net ${i} ${mips}`, size, gl.RGBA16F, 1, mips), { image: raw.texture });
+    }
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, coarse.texture);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    return coarse;
   }
+  let shown, previous, ahead, back;
 
   return {
     gl,
     /** Envoie une image (vidéo, canevas) à la carte. */
     load(source) {
+      gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, input);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
     },
-    /** Dessine l'image chargée, de taille from, à la taille to. */
-    draw(from, to, sharp) {
-      if (canvas.width !== to[0]) canvas.width = to[0];
-      if (canvas.height !== to[1]) canvas.height = to[1];
-      let source = input;
-      plan(from, to).forEach((size, i, all) => {
-        const large = surface(2 * i, size);
-        pass(enlarge, source, large.frame, size, 0, false);
-        source = large.texture;
-        if (i === all.length - 1) return;
-        // Affiner entre deux étapes garde des contours francs sur les petites vidéos.
-        const crisp = surface(2 * i + 1, size);
-        pass(sharpen, source, crisp.frame, size, sharp, false);
-        source = crisp.texture;
-      });
-      pass(sharpen, source, null, to, sharp, true);
+    /** Prépare l'image chargée, de taille from, à la taille to. ai : réseau de neurones ; clean : 0 à 1 ; motion : 0, 1 (suivre le mouvement) ou 2 (plus finement). */
+    prepare(from, to, { ai = false, sharp = 0, clean = 0, motion = 0 }) {
+      let image = { texture: input, size: from };
+      const small = Math.max(to[0] / from[0], to[1] / from[1]);
+      if (clean) image = pass(CLEAN, surface("clean", from), { image: input }, { strength: 0.01 + 0.035 * clean });
+      for (let i = 0; image.size[0] < to[0] || image.size[1] < to[1]; i++) {
+        const left = to[0] / image.size[0];
+        if (ai && left > 1.15) {
+          const size = image.size.map((n) => n * 2);
+          image = redraw(clean && !i ? "cleaned" : "faithful", image.texture, image.size, surface(`double${i}`, size));
+        } else {
+          // Une étape double au plus la taille : au-delà, EASU laisse des escaliers.
+          const size = image.size.map((n, axis) => Math.min(n * 2, to[axis]));
+          image = pass(EASU, surface(`large${i}`, size), { image: image.texture });
+          // Affiner entre deux étapes garde des contours francs sur les petites vidéos.
+          if (size[0] < to[0]) image = pass(RCAS, surface(`crisp${i}`, size), { image: image.texture }, { sharp });
+        }
+      }
+      if (image.size[0] > to[0] || image.size[1] > to[1]) image = resize(image, to, surface("fit", to));
+      turn ^= 1;
+      const same = shown && shown.size[0] === to[0] && shown.size[1] === to[1];
+      previous = shown;
+      // Le réseau et la réduction donnent déjà une image nette : la netteté y est plus légère.
+      shown = pass(RCAS, surface(`image${turn}`, to), { image: image.texture }, { sharp: ai || small < 1 ? sharp * 0.5 : sharp });
+      ready = motion ? (same ? ready + 1 : 1) : 0;
+      if (!motion) return;
+      const now = pyramid(shown, turn);
+      if (ready < 2) return;
+      const before = now.map((_, i) => surfaces.get(`luma${turn ^ 1} ${i}`));
+      ahead = track("ahead", before, now, 2 - motion);
+      back = track("back", now, before, 2 - motion);
+    },
+    /** Affiche l'image préparée, ou une image intermédiaire si moment est entre 0 (la précédente) et 1 (l'actuelle). */
+    show(moment = 1) {
+      const { size } = shown;
+      if (canvas.width !== size[0]) canvas.width = size[0];
+      if (canvas.height !== size[1]) canvas.height = size[1];
+      const screen = { frame: null, size };
+      if (ready < 2 || moment >= 1) return pass(SHOW, screen, { image: shown.texture });
+      if (moment <= 0) return pass(SHOW, screen, { image: previous.texture });
+      const grid = ahead.size.map((n) => 1 / n);
+      pass(BLEND, screen, { image: previous.texture, next: shown.texture, ahead: ahead.texture, back: back.texture }, { moment, grid }, true);
+    },
+    /** Oublie le mouvement en cours (saut dans la vidéo, autre vidéo). */
+    reset() {
+      ready = 0;
+    },
+    /** Libère la mémoire de la carte ; les zones utiles sont recréées à la prochaine image. */
+    trim() {
+      for (const name of [...surfaces.keys()]) discard(name);
+      shown = previous = ahead = back = undefined;
+      ready = 0;
     },
   };
 };

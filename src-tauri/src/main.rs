@@ -89,16 +89,21 @@ impl Sound {
     }
 }
 
-/// Agrandissement des vidéos par la carte graphique (voir upscale.js). Facteur 1 : coupé.
+/// Amélioration des vidéos par la carte graphique ; chaque réglage est décrit dans upscale.js.
 #[derive(Clone, Copy, PartialEq, Serialize, serde::Deserialize)]
 struct Upscale {
     factor: f64,
+    ai: f64,
     sharp: f64,
+    clean: f64,
+    shrink: bool,
+    fps: u32,
+    times: u32,
 }
 
 impl Default for Upscale {
     fn default() -> Self {
-        Self { factor: 1.0, sharp: 0.0 }
+        Self { factor: 1.0, ai: 0.0, sharp: 0.0, clean: 0.0, shrink: false, fps: 0, times: 0 }
     }
 }
 
@@ -288,7 +293,7 @@ fn create_service(app: &AppHandle, service: &'static Service, url: Url) -> Resul
     }
     if service.upscale() {
         let page = include_str!("upscale.js").replacen("= __UPSCALE__", &format!("= {}", options.upscale.json()), 1);
-        builder = builder.initialization_script(format!("(() => {{\n{}\n{page}\n}})();", include_str!("../../ui/upscaler.js")));
+        builder = builder.initialization_script(format!("(() => {{\n{}\n{}\n{page}\n}})();", include_str!("../../ui/networks.js"), include_str!("../../ui/upscaler.js")));
     }
     if service.sound() {
         builder = builder.initialization_script(
@@ -610,10 +615,18 @@ async fn set_sound(app: AppHandle, sound: Sound) -> Result {
 
 #[tauri::command]
 async fn set_upscale(app: AppHandle, upscale: Upscale) -> Result {
-    if !upscale.factor.is_finite() || !upscale.sharp.is_finite() {
+    if [upscale.factor, upscale.ai, upscale.sharp, upscale.clean].iter().any(|n| !n.is_finite()) {
         return Err("réglage invalide".into());
     }
-    let upscale = Upscale { factor: upscale.factor.clamp(1.0, 8.0), sharp: upscale.sharp.clamp(0.0, 1.0) };
+    let upscale = Upscale {
+        factor: upscale.factor.clamp(1.0, 8.0),
+        ai: upscale.ai.max(0.0),
+        sharp: upscale.sharp.clamp(0.0, 1.0),
+        clean: upscale.clean.clamp(0.0, 1.0),
+        shrink: upscale.shrink,
+        fps: upscale.fps.min(240),
+        times: upscale.times.min(8),
+    };
     app.state::<Shell>().state.lock().unwrap().upscale = upscale;
     for service in services::SERVICES.iter().filter(|s| s.upscale()) {
         if let Some(webview) = app.get_webview(service.id) {

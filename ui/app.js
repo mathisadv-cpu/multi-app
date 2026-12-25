@@ -23,10 +23,11 @@ const $ = (id) => document.getElementById(id);
 const logo = (id, cls = "") => `<svg class="${cls}" aria-hidden="true"><use href="#logo-${id}"/></svg>`;
 const paint = (el, s) => ["panel", "ink", "logo", "brand"].forEach((k) => el.style.setProperty(`--${k}`, s[k]));
 
+const updated = !!localStorage.getItem("prefs"); // déjà utilisée : ce n'est pas une première installation
 const prefs = {
   theme: "dark", adblock: true, quality: true, highest: true, pause: true, sleep: true, ontop: false,
   color: "violet", scene: "aurora", sound: { bass: 0, voice: 0, treble: 0, level: false },
-  upscale: 1, sharp: 0.7,
+  upscale: 1, method: "ai", sharp: 0.7, clean: 0, shrink: false, smooth: "0",
   start: "home", corner: "bottom-right", searchOn: "youtube",
   hidden: [], order: [], pages: {}, favorites: [], last: "youtube", ...readPrefs(), // readPrefs : theme.js
 };
@@ -447,62 +448,93 @@ $("preset").onchange = (e) => changeSound(PRESETS[e.target.value]);
 for (const band of BANDS) $(band).oninput = (e) => changeSound({ [band]: +e.target.value });
 $("level").onchange = (e) => changeSound({ level: e.target.checked });
 
-/* Upscaler : la carte graphique est testée avant toute activation */
+/* Image : la carte graphique est testée avant toute activation */
 let gpuTest;
 async function testGpu() {
   const canvas = new OffscreenCanvas(1, 1);
   const upscaler = createUpscaler(canvas);
-  if (!upscaler) return Infinity;
+  if (!upscaler) return null;
   const { gl } = upscaler;
-  const from = [640, 360];
+  const from = [1280, 720];
   const image = new OffscreenCanvas(...from);
   const paper = image.getContext("2d");
   for (let i = 0; i < 400; i++) {
     paper.fillStyle = `hsl(${i * 47} 80% ${20 + (i % 60)}%)`;
-    paper.fillRect((i * 97) % 640, (i * 53) % 360, 40, 26);
+    paper.fillRect((i * 97) % 1280, (i * 53) % 720, 80, 52);
   }
   upscaler.load(image);
-  // Le cas le plus lourd : une petite vidéo étirée sur tout l'écran.
-  const width = Math.round(screen.width * devicePixelRatio);
+  const width = Math.max(1920, Math.round(screen.width * devicePixelRatio));
   const to = [width, Math.round((width * 9) / 16)];
   const pixel = new Uint8Array(4);
-  // Lire un pixel oblige la carte à finir son travail : le temps mesuré est le vrai.
-  const time = (count) => {
+  const work = (count, options) => {
     const start = performance.now();
-    for (let i = 0; i < count; i++) upscaler.draw(from, to, 1);
+    for (let i = 0; i < count; i++) {
+      upscaler.prepare(from, to, { sharp: 1, ...options });
+      upscaler.show(options.motion ? 0.5 : 1);
+    }
+    // Lire un pixel oblige la carte à finir son travail : le temps mesuré est le vrai.
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
     return (performance.now() - start) / count;
   };
-  time(5);
-  await new Promise((done) => setTimeout(done, 50));
-  const cost = time(30);
+  const time = async (options) => {
+    work(3, options); // la carte prépare ses programmes et monte en fréquence
+    await new Promise((done) => setTimeout(done, 30));
+    return work(15, options);
+  };
+  const base = await time({});
+  const result = { base, ai: await time({ ai: true }), motion: (await time({ motion: 2 })) - base };
   gl.getExtension("WEBGL_lose_context")?.loseContext();
-  return cost;
+  return result;
 }
 async function applyUpscale() {
-  $("upscale").value = prefs.upscale;
-  $("sharp").value = prefs.sharp;
-  $("sharp").disabled = prefs.upscale === 1;
-  $("upscale-info").hidden = prefs.upscale === 1;
-  let factor = prefs.upscale;
-  if (factor > 1) {
-    $("upscale-info").textContent = "Test de ta carte graphique…";
-    const cost = await (gpuTest ??= testGpu().catch(() => Infinity));
-    // Une vidéo à 60 images par seconde laisse 16 ms par image, à partager avec le reste.
-    const able = cost < 8;
-    if (!able) factor = 1;
-    $("upscale-info").textContent = able
-      ? `Ta carte graphique suit : ${cost.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} ms par image. L'agrandissement s'arrête à la taille de ton écran, et une vidéo déjà aussi grande n'est pas modifiée.`
-      : "Ta carte graphique est trop lente pour l'upscaler : il reste coupé pour éviter les saccades.";
+  for (const id of ["upscale", "method", "sharp", "clean", "smooth"]) $(id).value = prefs[id];
+  $("shrink").checked = prefs.shrink;
+  $("method").disabled = prefs.upscale === 1;
+  const wanted = prefs.upscale > 1 || prefs.clean > 0 || prefs.shrink || prefs.smooth !== "0";
+  $("sharp").disabled = !wanted;
+  $("upscale-info").hidden = !wanted;
+  const off = { factor: 1, ai: 0, sharp: 0, clean: 0, shrink: false, fps: 0, times: 0 };
+  if (!wanted) return run("set_upscale", { upscale: off });
+  $("upscale-info").textContent = "Test de ta carte graphique…";
+  const cost = await (gpuTest ??= testGpu().catch(() => null));
+  // Une vidéo à 60 images par seconde laisse 16 ms par image, à partager avec le reste.
+  if (!cost || cost.base > 8) {
+    $("upscale-info").textContent = "Ta carte graphique est trop lente pour améliorer les vidéos : ces options restent coupées pour éviter les saccades.";
+    return run("set_upscale", { upscale: off });
   }
-  await run("set_upscale", { upscale: { factor, sharp: prefs.sharp } });
+  // Le réseau a droit à 45 % du temps de la carte ; upscale.js le réserve aux vidéos qui tiennent dedans.
+  const ai = (450 / Math.max(cost.ai - cost.base, 0.05)) * 0.92;
+  const smooth = cost.motion < 14;
+  const ms = (n) => n.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
+  const notes = [`Ta carte graphique suit : ${ms(cost.base + (prefs.upscale > 1 && prefs.method === "ai" ? cost.ai - cost.base : 0) + (prefs.smooth !== "0" ? cost.motion : 0))} ms de travail par image d'une vidéo 720p.`];
+  if (prefs.upscale > 1) notes.push("L'agrandissement s'arrête à la taille de ton écran.");
+  if (prefs.smooth !== "0") notes.push(smooth ? "Les images générées ne dépassent jamais la fréquence de ton écran." : "Elle est trop lente pour générer des images : cette option reste coupée.");
+  $("upscale-info").textContent = notes.join(" ");
+  const times = smooth && prefs.smooth[0] === "x" ? +prefs.smooth.slice(1) : 0;
+  const upscale = { factor: prefs.upscale, ai: prefs.method === "ai" ? ai : 0, sharp: prefs.sharp, clean: prefs.clean, shrink: prefs.shrink, fps: smooth && !times ? +prefs.smooth : 0, times };
+  await run("set_upscale", { upscale });
 }
-for (const id of ["upscale", "sharp"]) {
+for (const id of ["upscale", "method", "sharp", "clean", "smooth", "shrink"]) {
   $(id).onchange = (e) => {
-    prefs[id] = +e.target.value;
+    const { value, checked } = e.target;
+    prefs[id] = id === "shrink" ? checked : typeof prefs[id] === "number" ? +value : value;
     savePrefs();
     applyUpscale();
   };
+}
+
+/* Nouveautés : montrées une fois après une mise à jour, avant d'ouvrir le moindre service */
+const NEWS = 17;
+function showNews() {
+  const known = prefs.news;
+  prefs.news = NEWS;
+  savePrefs();
+  if (!updated || known === NEWS) return Promise.resolve();
+  return new Promise((done) => {
+    $("news").onclose = () => done($("news").returnValue === "settings" && show("settings").then(() => $("upscale").closest("fieldset").scrollIntoView()));
+    $("news").showModal();
+    $("news").scrollTop = 0;
+  });
 }
 
 /* Ce que Windows envoie vraiment aux enceintes ou au casque */
@@ -558,6 +590,7 @@ $("autostart").onchange = async (e) => {
 
 // Ces raccourcis valent quand l'interface a le focus ; shortcuts.rs couvre les services.
 addEventListener("keydown", (e) => {
+  if ($("news").open) return;
   if (e.key === "Escape" && view === "settings") show("home");
   if (e.key === "F11") {
     e.preventDefault();
@@ -637,7 +670,8 @@ $("update-install").onclick = async () => {
   setTimeout(() => document.body.classList.remove("opening"), 1200);
   await ready;
   render(await invoke("get_state"));
-  if (prefs.start !== "home" && !active) open(prefs.start === "last" ? featured() : prefs.start);
+  await showNews();
+  if (prefs.start !== "home" && !active && view === "home") open(prefs.start === "last" ? featured() : prefs.start);
   applyOnTop();
   readAutostart();
   $("version").textContent = `Version ${await window.__TAURI__.app.getVersion()}`;

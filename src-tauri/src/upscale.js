@@ -1,16 +1,31 @@
-// Upscaler : dessine la vidéo agrandie et affinée par-dessus l'originale, qui reste intacte dessous.
-// __UPSCALE__ : réglages, remplacés par main.rs, puis mis à jour par __multiappUpscale.
+// Dessine la vidéo améliorée (voir ui/upscaler.js) par-dessus l'originale, qui reste intacte dessous.
+// __UPSCALE__ : réglages, remplacés par main.rs, puis mis à jour par __multiappUpscale :
+//   factor : agrandissement maximal (1 : aucun) ; ai : millions de pixels que le réseau peut traiter par seconde ;
+//   sharp, clean : de 0 à 1 ; shrink : soigner la réduction des vidéos plus grandes que l'écran ;
+//   fps : images par seconde visées ; times : ou multiplicateur (0 : pas d'images générées).
 // Les vidéos protégées (DRM) sont illisibles pour la page : elles ne sont jamais traitées.
 if (!window.__multiappUpscale) {
   let settings = __UPSCALE__;
-  let canvas, upscaler, video, pixels, request;
+  let canvas, upscaler, video, pixels, request, ticking;
   let failed = false;
+  let relief = 0; // la carte peine : 1, sans réseau ; 2, sans images générées
   let slow = 0;
   let late = 0;
   let seen = 0;
   let last;
+  let gap = 0; // durée d'une image de la vidéo, en secondes
+  let odd = 0;
+  let stride; // durée entre les deux dernières images reçues
+  let hdr = false;
+  let clock; // heure à laquelle la vidéo serait à 0 s
+  let drawn;
+  let refresh = 0; // images par seconde de l'écran
 
-  const hide = () => canvas && (canvas.style.display = "none");
+  const active = () => settings.factor > 1 || settings.clean > 0 || settings.shrink || settings.fps > 0 || settings.times > 1;
+  const hide = () => {
+    if (canvas) canvas.style.display = "none";
+    drawn = null;
+  };
   function giveUp(reason) {
     console.warn("upscaler arrêté :", reason);
     failed = true;
@@ -21,8 +36,11 @@ if (!window.__multiappUpscale) {
       video.cancelVideoFrameCallback(request);
       sizes.unobserve(video);
     }
+    cancelAnimationFrame(ticking);
+    ticking = null;
     video = null;
     hide();
+    upscaler?.trim();
   }
 
   // Vraie taille à l'écran, en pixels physiques (devicePixelRatio peut être simulé, voir screen.js).
@@ -32,18 +50,46 @@ if (!window.__multiappUpscale) {
     render(false);
   });
 
+  /** Images par seconde à afficher, ou 0 si la vidéo en a déjà assez. */
+  function goal() {
+    if (!gap || relief > 1) return 0;
+    const wanted = Math.min(settings.times > 1 ? settings.times / gap : settings.fps, refresh || Infinity);
+    return wanted * gap > 1.15 ? wanted : 0;
+  }
+  function scaleFor(from, fit) {
+    // Au-delà des pixels de l'écran, rien ne se verrait : le facteur choisi est un maximum.
+    if (fit > 1.05 && settings.factor > 1) return Math.min(settings.factor, fit);
+    if (fit < 0.95 && settings.shrink) return fit;
+    return settings.clean || goal() ? Math.min(fit, 1) : 0;
+  }
+  /** Le réseau double la taille autant de fois qu'il faut : tient-il dans le temps d'une image ? */
+  function affordable(from, scale) {
+    let work = 0;
+    for (let size = 1; scale / size > 1.15; size *= 2) work += (from[0] * from[1] * size * size) / 1e6;
+    return relief < 1 && work / (gap || 1 / 30) <= settings.ai;
+  }
+
   function render(fresh) {
     if (!video || !pixels) return;
     const from = [video.videoWidth, video.videoHeight];
     const fit = Math.min(pixels[0] / from[0], pixels[1] / from[1]);
-    // Au-delà des pixels de l'écran, rien ne se verrait : le facteur choisi est un maximum.
-    const scale = Math.min(settings.factor, fit);
-    if (!from[0] || video.mediaKeys || !(scale > 1.05) || document.fullscreenElement === video) return hide();
+    const scale = scaleFor(from, fit);
+    if (!from[0] || !pixels[0] || hdr || video.mediaKeys || !scale || document.fullscreenElement === video) return hide();
     const to = from.map((side) => Math.round(side * scale));
-    if (Math.max(...to) > upscaler.gl.getParameter(upscaler.gl.MAX_TEXTURE_SIZE)) return hide();
+    if (Math.max(...from, ...to) > upscaler.gl.getParameter(upscaler.gl.MAX_TEXTURE_SIZE)) return hide();
+    const smooth = !video.paused && goal() > 0;
     try {
       if (fresh || canvas.style.display === "none") upscaler.load(video);
-      upscaler.draw(from, to, settings.sharp);
+      upscaler.prepare(from, to, {
+        ai: affordable(from, scale),
+        sharp: settings.sharp,
+        clean: settings.clean,
+        // Une vidéo déjà rapide bouge peu d'une image à l'autre : un suivi plus léger suffit.
+        motion: !smooth ? 0 : gap > 0.025 ? 2 : 1,
+      });
+      drawn = null;
+      if (!smooth) upscaler.show();
+      else if (!ticking) ticking = requestAnimationFrame(tick);
     } catch (error) {
       return giveUp(error);
     }
@@ -60,22 +106,67 @@ if (!window.__multiappUpscale) {
     for (const key in place) if (canvas.style[key] !== place[key]) canvas.style[key] = place[key];
   }
 
-  function frame(now, { presentedFrames }) {
-    // Trop d'images sautées pendant plusieurs secondes : la carte ne suit pas, on rend la main.
-    if (last) late += presentedFrames - last - 1;
-    last = presentedFrames;
+  /* Images générées : l'écran avance entre l'image précédente et l'actuelle, avec une image de retard */
+  let ticked, beat; // heure et durée d'un rafraîchissement de l'écran
+  function tick(now) {
+    ticking = null;
+    if (!video || canvas.style.display === "none" || !goal()) return;
+    const wait = now - ticked;
+    if (wait > 1 && wait < 50) {
+      beat = beat ? beat + (Math.min(wait, beat * 2) - beat) * 0.05 : wait;
+      refresh = 1000 / beat;
+    }
+    ticked = now;
+    if (video.paused) return upscaler.show();
+    ticking = requestAnimationFrame(tick);
+    let time = ((now - clock) * video.playbackRate) / 1000;
+    const wanted = goal();
+    const free = wanted > refresh * 0.95; // l'écran est la limite : une image à chaque rafraîchissement
+    if (!free && settings.times < 2) time = Math.floor(time * wanted) / wanted;
+    let moment = Math.min(Math.max((time - last.mediaTime) / stride, 0), 1);
+    if (!free && settings.times > 1) moment = Math.floor(moment * settings.times + 1e-6) / settings.times;
+    if (moment === drawn) return;
+    drawn = moment;
+    upscaler.show(moment);
+  }
+
+  function frame(now, data) {
+    const step = last ? data.mediaTime - last.mediaTime : 0;
+    // Trop d'images sautées pendant plusieurs secondes : la carte ne suit pas, on l'allège.
+    if (last) late += data.presentedFrames - last.presentedFrames - 1;
     if (++seen >= 120) {
       slow = late > 40 && document.visibilityState === "visible" ? slow + 1 : 0;
       seen = late = 0;
-      if (slow >= 3) return giveUp("carte graphique trop lente");
+      if (slow >= 2) {
+        slow = 0;
+        console.warn("upscaler allégé :", ++relief);
+        if (relief > 2) return giveUp("carte graphique trop lente");
+      }
     }
+    if (!last || last.width !== data.width) {
+      const picture = new VideoFrame(video);
+      hdr = ["pq", "hlg"].includes(picture.colorSpace.transfer);
+      picture.close();
+    }
+    // Un saut dans la vidéo : les deux images n'ont plus rien à voir.
+    if (step <= 0 || step > 0.25) upscaler.reset();
+    // Un écart isolé est une image sautée ; répété, c'est que la vidéo a changé de cadence.
+    else if (!gap || Math.abs(step / gap - 1) < 0.4 || ++odd > 3) {
+      gap = gap && !odd ? gap + (step - gap) * 0.1 : step;
+      odd = 0;
+    }
+    // Les images arrivent un peu en avance ou en retard : une horloge lissée évite les à-coups.
+    const start = now - (data.mediaTime * 1000) / video.playbackRate;
+    clock = Math.abs(start - clock) < 80 ? clock + (start - clock) * 0.05 : start;
+    last = data;
+    stride = step > 0 ? step : gap;
     render(true);
     if (video) request = video.requestVideoFrameCallback(frame);
   }
 
   const area = (v) => v.offsetWidth * v.offsetHeight;
   function follow(next) {
-    if (failed || settings.factor <= 1 || next === video || !(next instanceof HTMLVideoElement)) return;
+    if (failed || !active() || next === video || !(next instanceof HTMLVideoElement)) return;
     if (next.mediaKeys || next.offsetWidth < 240) return;
     // Un aperçu au survol ne prend pas la place de la vidéo regardée.
     if (video?.isConnected && !video.paused && area(video) >= area(next)) return;
@@ -93,15 +184,17 @@ if (!window.__multiappUpscale) {
     release();
     video = next;
     pixels = last = null;
-    seen = late = slow = 0;
+    seen = late = slow = gap = odd = 0;
     sizes.observe(video, { box: "device-pixel-content-box" });
     request = video.requestVideoFrameCallback(frame);
   }
 
   for (const event of ["playing", "timeupdate"]) document.addEventListener(event, ({ target }) => follow(target), true);
+  document.addEventListener("pause", ({ target }) => target === video && render(true), true);
   window.__multiappUpscale = (next) => {
     settings = next;
-    if (settings.factor <= 1) return release();
+    relief = 0;
+    if (!active()) return release();
     render(true);
     // La plus grande vidéo prête, même en pause : l'effet se voit tout de suite.
     const ready = [...document.querySelectorAll("video")].filter((v) => v.readyState >= 2);
