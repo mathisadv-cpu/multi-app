@@ -4,15 +4,30 @@
 
 # Multi App
 
-**YouTube, Netflix, Crunchyroll, Disney+, Prime Video, TikTok et Twitch dans une seule application Windows, codée en Rust.**
+**YouTube, Netflix, Crunchyroll, Disney+, Prime Video, TikTok et Twitch dans une seule application, pour Windows (codée en Rust) et pour téléphone Android.**
 
-[**Télécharger la dernière version**](https://github.com/mathisadv-cpu/multi-app/releases/latest)
+[**Télécharger pour Windows ou Android**](https://github.com/mathisadv-cpu/multi-app/releases/latest)
 
 <img src="docs/accueil-sombre.png" width="900" alt="Accueil de Multi App en thème sombre, avec un panneau coloré par service">
 
 </div>
 
-## Nouveautés de la version 1.7
+## Nouveau : la version téléphone
+
+Les mêmes services dans une app Android, avec le vrai uBlock Origin.
+
+<img src="docs/telephone.png" width="820" alt="Multi App sur téléphone : accueil, Ma liste et réglages en thème clair">
+
+- **Tous les services** de la version Windows, avec la recherche, Ma liste et le minuteur de veille.
+- **Bloqueur de publicités** : uBlock Origin, installé depuis le site de Mozilla au premier démarrage, plus le script pour Twitch.
+- **Qualité au choix** sur YouTube et Twitch, jusqu'à la plus haute disponible. Si le téléphone n'arrive pas à suivre sur YouTube, l'app descend d'un cran.
+- **Mini-lecteur** : quitte l'app pendant une vidéo en plein écran, elle continue dans un coin.
+- **Films et séries** : si l'app officielle de Netflix, Disney+ ou d'un autre service payant est installée, elle s'ouvre directement, car elle a une meilleure image. Sinon le site s'ouvre dans Multi App. Ce choix se change dans les réglages.
+- **Thèmes** sombre, clair ou comme le téléphone, avec les huit couleurs.
+
+L'upscaler, les images générées et l'égaliseur restent réservés à Windows.
+
+## Nouveautés de la version 1.7 sur Windows
 
 La carte graphique améliore les vidéos de YouTube, Twitch, TikTok, Arte et France TV. Tout se règle dans **Réglages**, partie **Image**, et les nouvelles options sont coupées au départ.
 
@@ -58,9 +73,13 @@ La carte est testée avant l'activation, et l'app réduit le travail toute seule
 
 Le cœur de l'app est écrit en **Rust** avec [Tauri 2](https://tauri.app) : fenêtres, services, raccourcis, bloqueur et mises à jour. L'interface est en HTML, CSS et JavaScript, sans framework. L'affichage passe par WebView2, déjà présent dans Windows, ce qui garde l'installateur sous les 10 Mo.
 
+La version Android, dans le dossier `android`, est en Java. Elle utilise GeckoView, le moteur de Firefox, car il accepte uBlock Origin.
+
 Pour compiler l'app toi-même, suis le [guide de développement](docs/DEVELOPPEMENT.md).
 
 ## Installation
+
+### Windows
 
 1. Télécharge le fichier `MultiApp_…_x64-setup.exe` depuis la [dernière version](https://github.com/mathisadv-cpu/multi-app/releases/latest).
 2. Lance-le. Il ne demande pas de droits administrateur.
@@ -69,6 +88,14 @@ Pour compiler l'app toi-même, suis le [guide de développement](docs/DEVELOPPEM
 L'installateur n'est pas signé par un éditeur reconnu : Windows peut afficher un avertissement. Clique sur **Informations complémentaires**, puis **Exécuter quand même**.
 
 Il faut Windows 10 ou 11 en 64 bits. L'app a été testée sur Windows 11.
+
+### Android
+
+1. Sur ton téléphone, ouvre la [dernière version](https://github.com/mathisadv-cpu/multi-app/releases/latest) et télécharge `MultiApp_…_android.apk` (environ 95 Mo).
+2. Ouvre le fichier. Android demande d'autoriser l'installation depuis ton navigateur : accepte pour cette fois.
+3. Lance Multi App en étant connecté à Internet : le bloqueur s'installe à ce moment-là.
+
+Il faut Android 8 ou plus et un processeur 64 bits (ARM). L'app a été testée sur un téléphone simulé sous Android 16.
 
 ## Raccourcis
 
@@ -94,6 +121,7 @@ Il faut Windows 10 ou 11 en 64 bits. L'app a été testée sur Windows 11.
 - [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home), licence GPLv3, non modifié
 - [FidelityFX Super Resolution 1.0](https://github.com/GPUOpen-Effects/FidelityFX-FSR) d'AMD, licence MIT, adapté en WebGL
 - [ArtCNN](https://github.com/Artoriuz/ArtCNN), réseau de neurones de João Chrisóstomo, licence MIT, adapté en WebGL
+- [GeckoView](https://mozilla.github.io/geckoview/) de Mozilla, licence MPL 2.0, et [uBlock Origin](https://github.com/gorhill/uBlock), licence GPLv3, sur Android
 - [TwitchAdSolutions](https://github.com/pixeltris/TwitchAdSolutions), licence MIT
 
 ## Licence

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Installer une mise à jour téléchargée depuis GitHub (Android demande toujours confirmation). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <!-- Savoir si l'app officielle d'un service est installée. -->
+    <queries>
+        <package android:name="com.google.android.youtube" />
+        <package android:name="com.netflix.mediaclient" />
+        <package android:name="com.crunchyroll.crunchyroid" />
+        <package android:name="com.disney.disneyplus" />
+        <package android:name="com.amazon.avod.thirdpartyclient" />
+        <package android:name="com.zhiliaoapp.musically" />
+        <package android:name="tv.twitch.android.app" />
+        <package android:name="com.wbd.stream" />
+        <package android:name="com.canal.android.canal" />
+        <package android:name="com.spotify.music" />
+        <package android:name="tv.arte.plus7" />
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/icon"
+        android:label="Multi App"
+        android:supportsRtl="false"
+        android:enableOnBackInvokedCallback="false"
+        android:theme="@style/App">
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|layoutDirection|locale"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:supportsPictureInPicture="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

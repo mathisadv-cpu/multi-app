@@ -14,16 +14,34 @@ npm run build
 
 Résultat : `src-tauri/target/release/bundle/nsis/Multi App_<version>_x64-setup.exe`
 
+## Créer l'APK Android
+
+Il faut un JDK 17 ou plus (`JAVA_HOME`) et le SDK Android avec la plateforme 37.2. Indique son dossier dans `android/local.properties` :
+
+```properties
+sdk.dir=C\:/chemin/vers/sdk
+```
+
+```powershell
+npm run apk
+```
+
+Résultat : `android/app/build/outputs/apk/release/app-release.apk`, pour les téléphones ARM 64 bits. Pour l'émulateur d'un PC : `gradlew.bat -Pabi=x86_64 assembleDebug` dans `android`.
+
+L'APK est signé avec `%USERPROFILE%\.tauri\multi-app-android.jks` et le mot de passe de `multi-app-android.properties`, à côté. Sauvegarde les deux et ne les partage jamais : sans eux, les téléphones refuseront les nouvelles versions. Sans ces fichiers, l'APK est signé avec la clé de debug.
+
 ## Publier une mise à jour
 
 1. Augmente `version` dans `src-tauri/tauri.conf.json` et `src-tauri/Cargo.toml`.
 2. Lance `npm run adblock` pour embarquer les derniers filtres du bloqueur.
-3. Lance `npm run build`.
+3. Lance `npm run build`, puis `npm run apk`.
 4. Lance `npm run release -- notes.md` (le fichier contient les nouveautés) : la version est publiée sur GitHub et les apps installées la proposent au démarrage.
 
 ## Où modifier quoi
 
-- `src-tauri/src/services.rs` et `ui/app.js` : liste des services (même liste dans les deux).
+- `src-tauri/src/services.rs`, `ui/app.js` et `android/…/Service.java` : liste des services (même liste dans les trois).
+- `android/app/src/main/java/fr/multiapp/android/` : app Android. `MainActivity` (écrans), `Page` (une page web), `Engine` (moteur et bloqueur), `Updater` (mises à jour), `Ui` (thèmes et dessins).
+- `android/app/src/main/assets/multiapp/` : extension interne qui ajoute aux pages les scripts de `src-tauri` et celui du mini-lecteur.
 - `src-tauri/src/quality.js` : définition demandée sur YouTube et Twitch (1080p, ou la plus haute disponible).
 - `src-tauri/src/screen.js` : annonce un écran 8K aux services de films et séries. Ne contourne ni DRM ni HDCP.
 - `src-tauri/src/audio.js` : égaliseur et volume équilibré, jamais sur une vidéo protégée.

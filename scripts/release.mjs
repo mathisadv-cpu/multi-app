@@ -1,6 +1,6 @@
-// Publie l'installateur déjà construit et signé (npm run build) sur GitHub.
+// Publie sur GitHub l'installateur Windows (npm run build) et l'APK Android (npm run apk) déjà construits et signés.
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -27,6 +27,17 @@ writeFileSync(join(out, "latest.json"), JSON.stringify({
   },
 }, null, 2));
 
+// L'app Android cherche un fichier qui finit par « _android.apk » dans la dernière version.
+const files = [join(out, name), join(out, "latest.json")];
+const apk = join(tauri, "..", "android", "app", "build", "outputs", "apk", "release");
+const apkInfo = existsSync(join(apk, "output-metadata.json")) && JSON.parse(readFileSync(join(apk, "output-metadata.json"), "utf8")).elements[0];
+if (apkInfo?.versionName === version) {
+  files.push(join(out, `MultiApp_${version}_android.apk`));
+  copyFileSync(join(apk, apkInfo.outputFile), files.at(-1));
+} else {
+  console.warn(`Pas d'APK en version ${version} : lance « npm run apk » pour mettre aussi les téléphones à jour.`);
+}
+
 const gh = join(process.env.ProgramFiles, "GitHub CLI", "gh.exe");
-execFileSync(gh, ["release", "create", `v${version}`, join(out, name), join(out, "latest.json"),
+execFileSync(gh, ["release", "create", `v${version}`, ...files,
   "--repo", repo, "--title", `Multi App ${version}`, "--notes", notes, "--latest"], { stdio: "inherit" });

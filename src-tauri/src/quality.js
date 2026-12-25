@@ -5,7 +5,7 @@
   const LIMIT = __LIMIT__;
   const host = location.hostname;
   let apply;
-  if (host === "www.youtube.com") {
+  if (host === "www.youtube.com" || host === "m.youtube.com") {
     const HEIGHTS = { highres: 4320, hd2880: 2880, hd2160: 2160, hd1440: 1440, hd1080: 1080, hd720: 720, large: 480, medium: 360, small: 240, tiny: 144 };
     // YouTube ne propose la 8K qu'en AV1, et seulement si ce réglage du site l'autorise.
     // On ne le change que si la carte graphique décode l'AV1 en 8K.
@@ -19,9 +19,24 @@
     }
     // Une seule fois par vidéo : un choix manuel dans le menu reste respecté.
     let done = null;
+    // Téléphone : si plus d'une image sur cinq se perd pendant 4 s, on descend d'un cran, jusqu'à 720p.
+    let start = null;
+    const ease = (video, player) => {
+      const { droppedVideoFrames: lost, totalVideoFrames: total } = video.getVideoPlaybackQuality();
+      const now = performance.now();
+      if (!start || video.paused || start.height !== video.videoHeight || total < start.total || now - start.now > 6000) {
+        start = { now, lost, total, height: video.videoHeight };
+      } else if (now - start.now > 4000) {
+        const slow = total - start.total > 40 && (lost - start.lost) / (total - start.total) > 0.2;
+        start = null;
+        const lower = slow && player.getAvailableQualityLevels().find((level) => HEIGHTS[level] < video.videoHeight && HEIGHTS[level] >= 720);
+        if (lower) player.setPlaybackQualityRange(lower, lower);
+      }
+    };
     apply = (event) => {
       const player = event.target.closest?.("#movie_player, #shorts-player");
       const id = player?.getVideoData?.()?.video_id;
+      if (id && id === done && host === "m.youtube.com" && event.target.videoWidth > event.target.videoHeight) ease(event.target, player);
       if (!id || id === done || player.classList.contains("ad-showing")) return;
       // Du plus haut au plus bas.
       const best = player.getAvailableQualityLevels?.().find((level) => HEIGHTS[level] <= LIMIT);
