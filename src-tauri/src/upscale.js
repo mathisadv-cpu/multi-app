@@ -21,10 +21,14 @@ if (!window.__multiappUpscale) {
   let drawn;
   let refresh = 0; // images par seconde de l'écran
 
-  const active = () => settings.factor > 1 || settings.clean > 0 || settings.shrink || settings.fps > 0 || settings.times > 1;
+  let moving = false; // les images intermédiaires de l'image actuelle sont prêtes
+
+  const wantsMore = () => settings.fps > 0 || settings.times > 1;
+  const active = () => settings.factor > 1 || settings.clean > 0 || settings.shrink || wantsMore();
   const hide = () => {
     if (canvas) canvas.style.display = "none";
     drawn = null;
+    moving = false;
   };
   function giveUp(reason) {
     console.warn("upscaler arrêté :", reason);
@@ -88,8 +92,8 @@ if (!window.__multiappUpscale) {
         motion: !smooth ? 0 : gap > 0.025 ? 2 : 1,
       });
       drawn = null;
+      moving = smooth;
       if (!smooth) upscaler.show();
-      else if (!ticking) ticking = requestAnimationFrame(tick);
     } catch (error) {
       return giveUp(error);
     }
@@ -107,18 +111,24 @@ if (!window.__multiappUpscale) {
   }
 
   /* Images générées : l'écran avance entre l'image précédente et l'actuelle, avec une image de retard */
-  let ticked, beat; // heure et durée d'un rafraîchissement de l'écran
+  let ticked;
+  const waits = []; // durées des derniers rafraîchissements de l'écran
+  /** La médiane ignore les à-coups. La mesure ne s'arrête jamais : une page lente au chargement ferait croire à un écran lent. */
+  function measure(now) {
+    const wait = now - ticked;
+    ticked = now;
+    if (wait > 1 && wait < 50) waits.push(wait);
+    if (waits.length < 30) return;
+    refresh = 1000 / waits.sort((a, b) => a - b)[15];
+    waits.length = 0;
+  }
   function tick(now) {
     ticking = null;
-    if (!video || canvas.style.display === "none" || !goal()) return;
-    const wait = now - ticked;
-    if (wait > 1 && wait < 50) {
-      beat = beat ? beat + (Math.min(wait, beat * 2) - beat) * 0.05 : wait;
-      refresh = 1000 / beat;
-    }
-    ticked = now;
-    if (video.paused) return upscaler.show();
+    if (!video || !wantsMore()) return;
+    measure(now);
+    if (video.paused) return moving ? upscaler.show() : undefined;
     ticking = requestAnimationFrame(tick);
+    if (!moving || !goal()) return;
     let time = ((now - clock) * video.playbackRate) / 1000;
     const wanted = goal();
     const free = wanted > refresh * 0.95; // l'écran est la limite : une image à chaque rafraîchissement
@@ -161,6 +171,7 @@ if (!window.__multiappUpscale) {
     last = data;
     stride = step > 0 ? step : gap;
     render(true);
+    if (video && !ticking && wantsMore()) ticking = requestAnimationFrame(tick);
     if (video) request = video.requestVideoFrameCallback(frame);
   }
 
@@ -184,7 +195,8 @@ if (!window.__multiappUpscale) {
     release();
     video = next;
     pixels = last = null;
-    seen = late = slow = gap = odd = 0;
+    // Un chargement difficile ne doit pas priver les vidéos suivantes.
+    seen = late = slow = gap = odd = relief = 0;
     sizes.observe(video, { box: "device-pixel-content-box" });
     request = video.requestVideoFrameCallback(frame);
   }
