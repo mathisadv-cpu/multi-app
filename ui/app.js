@@ -28,6 +28,7 @@ const prefs = {
   theme: "dark", adblock: true, quality: true, highest: true, pause: true, sleep: true, ontop: false,
   color: "violet", scene: "aurora", sound: { bass: 0, voice: 0, treble: 0, level: false },
   upscale: 1, method: "ai", sharp: 0.7, clean: 0, shrink: false, smooth: "0",
+  source: false, content: "off", memory: false, refine: false,
   start: "home", corner: "bottom-right", searchOn: "youtube",
   hidden: [], order: [], pages: {}, favorites: [], last: "youtube", ...readPrefs(), // readPrefs : theme.js
 };
@@ -482,18 +483,29 @@ async function testGpu() {
     return work(15, options);
   };
   const base = await time({});
-  const result = { base, ai: await time({ ai: true }), motion: (await time({ motion: 2 })) - base };
+  const result = { base, ai: await time({ ai: "drawn" }), memory: await time({ ai: "drawn", memory: true }), motion: (await time({ motion: 2 })) - base };
+  // Une image générée par le réseau : il travaille à chaque image affichée.
+  const compose = (count) => {
+    const start = performance.now();
+    for (let i = 0; i < count; i++) upscaler.show(0.5, true);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+    return (performance.now() - start) / count;
+  };
+  compose(5);
+  result.compose = compose(30);
   gl.getExtension("WEBGL_lose_context")?.loseContext();
   return result;
 }
 async function applyUpscale() {
-  for (const id of ["upscale", "method", "sharp", "clean", "smooth"]) $(id).value = prefs[id];
-  $("shrink").checked = prefs.shrink;
+  for (const id of ["upscale", "method", "sharp", "clean", "smooth", "content"]) $(id).value = prefs[id];
+  for (const id of ["shrink", "memory", "refine"]) $(id).checked = prefs[id];
   $("method").disabled = prefs.upscale === 1;
+  $("content").disabled = $("memory").disabled = prefs.upscale === 1 || prefs.method !== "ai";
+  $("refine").disabled = prefs.smooth === "0";
   const wanted = prefs.upscale > 1 || prefs.clean > 0 || prefs.shrink || prefs.smooth !== "0";
   $("sharp").disabled = !wanted;
   $("upscale-info").hidden = !wanted;
-  const off = { factor: 1, ai: 0, sharp: 0, clean: 0, shrink: false, fps: 0, times: 0 };
+  const off = { factor: 1, ai: 0, content: "drawn", memory: false, recall: 1, sharp: 0, clean: 0, shrink: false, fps: 0, times: 0, refine: 0 };
   if (!wanted) return run("set_upscale", { upscale: off });
   $("upscale-info").textContent = "Test de ta carte graphique…";
   const cost = await (gpuTest ??= testGpu().catch(() => null));
@@ -504,27 +516,31 @@ async function applyUpscale() {
   }
   // Le réseau a droit à 45 % du temps de la carte ; upscale.js le réserve aux vidéos qui tiennent dedans.
   const ai = (450 / Math.max(cost.ai - cost.base, 0.05)) * 0.92;
+  const recall = Math.max(1, (cost.memory - cost.base) / Math.max(cost.ai - cost.base, 0.05));
   const smooth = cost.motion < 14;
+  // Et les images composées par le réseau, à un tiers.
+  const refine = Math.round(330 / Math.max(cost.compose, 0.05));
   const ms = (n) => n.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
-  const notes = [`Ta carte graphique suit : ${ms(cost.base + (prefs.upscale > 1 && prefs.method === "ai" ? cost.ai - cost.base : 0) + (prefs.smooth !== "0" ? cost.motion : 0))} ms de travail par image d'une vidéo 720p.`];
+  const notes = [`Ta carte graphique suit : ${ms(cost.base + (prefs.upscale > 1 && prefs.method === "ai" ? (prefs.memory ? cost.memory : cost.ai) - cost.base : 0) + (prefs.smooth !== "0" ? cost.motion : 0))} ms de travail par image d'une vidéo 720p.`];
   if (prefs.upscale > 1) notes.push("L'agrandissement s'arrête à la taille de ton écran.");
   if (prefs.smooth !== "0") notes.push(smooth ? "Les images générées ne dépassent jamais la fréquence de ton écran." : "Elle est trop lente pour générer des images : cette option reste coupée.");
+  if (smooth && prefs.smooth !== "0" && prefs.refine && refine < 240) notes.push(refine < 48 ? "Elle est trop lente pour les générer par IA : la méthode simple prend le relais." : `Au-delà de ${refine} images/s, la méthode simple remplace l'IA.`);
   $("upscale-info").textContent = notes.join(" ");
   const times = smooth && prefs.smooth[0] === "x" ? +prefs.smooth.slice(1) : 0;
-  const upscale = { factor: prefs.upscale, ai: prefs.method === "ai" ? ai : 0, sharp: prefs.sharp, clean: prefs.clean, shrink: prefs.shrink, fps: smooth && !times ? +prefs.smooth : 0, times };
+  const upscale = { factor: prefs.upscale, ai: prefs.method === "ai" ? ai : 0, content: prefs.content === "off" ? "drawn" : prefs.content, memory: prefs.memory, recall, sharp: prefs.sharp, clean: prefs.clean, shrink: prefs.shrink, fps: smooth && !times ? +prefs.smooth : 0, times, refine: prefs.refine ? refine : 0 };
   await run("set_upscale", { upscale });
 }
-for (const id of ["upscale", "method", "sharp", "clean", "smooth", "shrink"]) {
+for (const id of ["upscale", "method", "sharp", "clean", "smooth", "shrink", "content", "memory", "refine"]) {
   $(id).onchange = (e) => {
     const { value, checked } = e.target;
-    prefs[id] = id === "shrink" ? checked : typeof prefs[id] === "number" ? +value : value;
+    prefs[id] = typeof prefs[id] === "boolean" ? checked : typeof prefs[id] === "number" ? +value : value;
     savePrefs();
     applyUpscale();
   };
 }
 
 /* Nouveautés : montrées une fois après une mise à jour, avant d'ouvrir le moindre service */
-const NEWS = 17;
+const NEWS = 18;
 function showNews() {
   const known = prefs.news;
   prefs.news = NEWS;
@@ -560,14 +576,15 @@ function bindSwitch(id, apply) {
 }
 const applyAdblock = () => (adblockReady = run("set_adblock", { enabled: prefs.adblock }));
 const applyQuality = () => {
-  $("highest").disabled = !prefs.quality;
-  return run("set_quality", { quality: !prefs.quality ? "auto" : prefs.highest ? "highest" : "high" });
+  $("highest").disabled = $("source").disabled = !prefs.quality;
+  return run("set_quality", { quality: !prefs.quality ? "auto" : prefs.highest ? "highest" : "high", bestSource: prefs.source });
 };
 const applyPause = () => run("set_pause_on_switch", { enabled: prefs.pause });
 const applyOnTop = () => run("set_always_on_top", { enabled: prefs.ontop });
 bindSwitch("adblock", applyAdblock);
 bindSwitch("quality", applyQuality);
 bindSwitch("highest", applyQuality);
+bindSwitch("source", applyQuality);
 bindSwitch("pause", applyPause);
 bindSwitch("ontop", applyOnTop);
 bindSwitch("sleep", () => run("set_sleep", { enabled: prefs.sleep }));

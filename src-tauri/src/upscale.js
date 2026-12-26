@@ -1,14 +1,17 @@
 // Dessine la vidéo améliorée (voir ui/upscaler.js) par-dessus l'originale, qui reste intacte dessous.
 // __UPSCALE__ : réglages, remplacés par main.rs, puis mis à jour par __multiappUpscale :
 //   factor : agrandissement maximal (1 : aucun) ; ai : millions de pixels que le réseau peut traiter par seconde ;
+//   content : pour quel genre de vidéo, "drawn" (dessin animé), "filmed" ou "auto" ; memory : s'aider des images précédentes ;
+//   recall : ce que coûte cette mémoire, par rapport au réseau seul ;
 //   sharp, clean : de 0 à 1 ; shrink : soigner la réduction des vidéos plus grandes que l'écran ;
-//   fps : images par seconde visées ; times : ou multiplicateur (0 : pas d'images générées).
+//   fps : images par seconde visées ; times : ou multiplicateur (0 : pas d'images générées) ;
+//   refine : images générées par seconde que le réseau peut composer (0 : aucune).
 // Les vidéos protégées (DRM) sont illisibles pour la page : elles ne sont jamais traitées.
 if (!window.__multiappUpscale) {
   let settings = __UPSCALE__;
   let canvas, upscaler, video, pixels, request, ticking;
   let failed = false;
-  let relief = 0; // la carte peine : 1, sans réseau ; 2, sans images générées
+  let relief = 0; // la carte peine : 1, sans mémoire ni réseau pour les images générées ; 2, sans réseau ; 3, sans images générées
   let slow = 0;
   let late = 0;
   let seen = 0;
@@ -56,7 +59,7 @@ if (!window.__multiappUpscale) {
 
   /** Images par seconde à afficher, ou 0 si la vidéo en a déjà assez. */
   function goal() {
-    if (!gap || relief > 1) return 0;
+    if (!gap || relief > 2) return 0;
     const wanted = Math.min(settings.times > 1 ? settings.times / gap : settings.fps, refresh || Infinity);
     return wanted * gap > 1.15 ? wanted : 0;
   }
@@ -67,11 +70,27 @@ if (!window.__multiappUpscale) {
     return settings.clean || goal() ? Math.min(fit, 1) : 0;
   }
   /** Le réseau double la taille autant de fois qu'il faut : tient-il dans le temps d'une image ? */
-  function affordable(from, scale) {
+  function affordable(from, scale, memory) {
     let work = 0;
-    for (let size = 1; scale / size > 1.15; size *= 2) work += (from[0] * from[1] * size * size) / 1e6;
-    return relief < 1 && work / (gap || 1 / 30) <= settings.ai;
+    for (let size = 1; scale / size > 1.15; size *= 2) work += ((from[0] * from[1] * size * size) / 1e6) * (memory && size === 1 ? settings.recall : 1);
+    return relief < 2 && work / (gap || 1 / 30) <= settings.ai;
   }
+
+  /* Dessin animé ou vidéo filmée ? L'image seule trompe trop souvent : on lit le titre, la chaîne et les mots-clés. */
+  const DRAWN = /(^|[^\p{L}])(anim[eé]s?|manga|amv|cartoons?|crunchyroll|creditless|vostfr|toonami|sh[oō]u?nen|isekai|looney tunes|simpsons?|naruto|one piece|dragon ball)(?!\p{L})|アニメ|ノンクレジット|애니/iu;
+  let guess = "filmed";
+  let looked = 0;
+  function look(now) {
+    if (settings.content !== "auto" || (looked && now - looked < 1000)) return;
+    looked = now;
+    let about;
+    try {
+      about = document.getElementById("movie_player")?.getPlayerResponse?.()?.videoDetails;
+    } catch {}
+    const tags = (about?.keywords ?? []).filter((word) => DRAWN.test(word)).length;
+    guess = DRAWN.test(about ? `${about.title} ${about.author}` : document.title) || tags > 1 ? "drawn" : "filmed";
+  }
+  const kind = () => (settings.content === "auto" ? guess : settings.content);
 
   function render(fresh) {
     if (!video || !pixels) return;
@@ -82,10 +101,12 @@ if (!window.__multiappUpscale) {
     const to = from.map((side) => Math.round(side * scale));
     if (Math.max(...from, ...to) > upscaler.gl.getParameter(upscaler.gl.MAX_TEXTURE_SIZE)) return hide();
     const smooth = !video.paused && goal() > 0;
+    const memory = settings.memory && relief < 1 && affordable(from, scale, true);
     try {
       if (fresh || canvas.style.display === "none") upscaler.load(video);
       upscaler.prepare(from, to, {
-        ai: affordable(from, scale),
+        ai: affordable(from, scale, memory) ? kind() : null,
+        memory,
         sharp: settings.sharp,
         clean: settings.clean,
         // Une vidéo déjà rapide bouge peu d'une image à l'autre : un suivi plus léger suffit.
@@ -137,7 +158,7 @@ if (!window.__multiappUpscale) {
     if (!free && settings.times > 1) moment = Math.floor(moment * settings.times + 1e-6) / settings.times;
     if (moment === drawn) return;
     drawn = moment;
-    upscaler.show(moment);
+    upscaler.show(moment, relief < 1 && wanted <= settings.refine);
   }
 
   function frame(now, data) {
@@ -150,7 +171,7 @@ if (!window.__multiappUpscale) {
       if (slow >= 2) {
         slow = 0;
         console.warn("upscaler allégé :", ++relief);
-        if (relief > 2) return giveUp("carte graphique trop lente");
+        if (relief > 3) return giveUp("carte graphique trop lente");
       }
     }
     if (!last || last.width !== data.width) {
@@ -170,6 +191,7 @@ if (!window.__multiappUpscale) {
     clock = Math.abs(start - clock) < 80 ? clock + (start - clock) * 0.05 : start;
     last = data;
     stride = step > 0 ? step : gap;
+    look(now);
     render(true);
     if (video && !ticking && wantsMore()) ticking = requestAnimationFrame(tick);
     if (video) request = video.requestVideoFrameCallback(frame);
@@ -196,7 +218,7 @@ if (!window.__multiappUpscale) {
     video = next;
     pixels = last = null;
     // Un chargement difficile ne doit pas priver les vidéos suivantes.
-    seen = late = slow = gap = odd = relief = 0;
+    seen = late = slow = gap = odd = relief = looked = 0;
     sizes.observe(video, { box: "device-pixel-content-box" });
     request = video.requestVideoFrameCallback(frame);
   }

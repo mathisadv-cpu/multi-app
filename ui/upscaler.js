@@ -163,6 +163,8 @@ void main() {
 uniform sampler2D other;
 uniform sampler2D coarse;
 uniform bool start;
+uniform float wide; // premier pas de recherche, puis moitié à chaque tour
+uniform float fine; // dernier pas
 vec2 texel;
 float base[25];
 float cost(vec2 uv, vec2 v) {
@@ -185,7 +187,7 @@ void main() {
       if (c < least) { least = c; best = v; }
     }
   }
-  for (float reach = start ? 2. : 1.; reach > .2; reach *= .5) {
+  for (float reach = wide; reach > fine * .9; reach *= .5) {
     vec2 middle = best;
     for (int i = 0; i < 9; i++) {
       if (i == 4) continue;
@@ -213,31 +215,104 @@ void main() {
   for (int i = 0; i < 9; i++) if (distance(all[i].xy, color.xy) < 1.5) alike += vec3(all[i].xy, 1);
   color.xy = alike.xy / alike.z;
 }`;
-  // Image intermédiaire : les deux images glissent le long du mouvement, puis se rejoignent.
-  const BLEND = `${HEAD}
+  // Trajets possibles de chaque point vers l'image intermédiaire, à mi-définition, pour le réseau « blend » :
+  // l'image d'avant et celle d'après, déplacées selon chacun des deux mouvements, ou laissées en place (logo, sous-titre).
+  const PATHS = `
 uniform sampler2D next;
 uniform sampler2D ahead;
 uniform sampler2D back;
 uniform float moment;
 uniform vec2 grid; // un vecteur du mouvement, en fraction de l'image
+vec2 f, b, f0, f1, b0, b1;
+void paths(vec2 uv) {
+  float t = moment;
+  f = texture(ahead, uv).xy * grid;
+  b = texture(back, uv).xy * grid;
+  for (int i = 0; i < 3; i++) {
+    f = texture(ahead, uv - t * f).xy * grid;
+    b = texture(back, uv - (1. - t) * b).xy * grid;
+  }
+  f0 = uv - t * f; f1 = f0 + f; b1 = uv - (1. - t) * b; b0 = b1 + b;
+}`;
+  // Image intermédiaire : les deux images glissent le long du mouvement, puis se rejoignent.
+  const BLEND = `${HEAD}${PATHS}
 void main() {
   vec2 uv = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y) / size;
   float t = moment;
   vec3 before = texture(image, uv).rgb, after = texture(next, uv).rgb;
   // Changement de plan : rien à relier, on garde l'image la plus proche.
-  float change = textureLod(ahead, vec2(.5), 20.).z;
-  if (change > .055) { color = vec4(t < .5 ? before : after, 1); return; }
-  vec2 f = texture(ahead, uv).xy * grid, b = texture(back, uv).xy * grid;
-  for (int i = 0; i < 3; i++) {
-    f = texture(ahead, uv - t * f).xy * grid;
-    b = texture(back, uv - (1. - t) * b).xy * grid;
-  }
-  vec2 f0 = uv - t * f, f1 = f0 + f, b1 = uv - (1. - t) * b, b0 = b1 + b;
+  if (textureLod(ahead, vec2(.5), 20.).z > .055) { color = vec4(t < .5 ? before : after, 1); return; }
+  paths(uv);
   vec3 cf0 = texture(image, f0).rgb, cf1 = texture(next, f1).rgb, cb0 = texture(image, b0).rgb, cb1 = texture(next, b1).rgb;
   // Deux trajets possibles : celui dont les deux bouts se ressemblent le plus l'emporte, en douceur.
   float wf = exp(-3. * abs(luma(cf0) - luma(cf1))) + 1e-4, wb = exp(-3. * abs(luma(cb0) - luma(cb1))) + 1e-4;
   vec3 cf = mix(cf0, cf1, t), cb = mix(cb0, cb1, t);
   color = vec4((cf * wf + cb * wb) / (wf + wb), 1);
+}`;
+  const CANDIDATES = `${HEAD.replace("out vec4 color;", "layout(location = 0) out vec4 a; layout(location = 1) out vec4 b_; layout(location = 2) out vec4 c;")}${PATHS}
+float light(sampler2D s, vec2 uv) { return dot(texture(s, uv).rgb, vec3(.2126, .7152, .0722)); }
+void main() {
+  vec2 uv = gl_FragCoord.xy / size;
+  paths(uv);
+  a = vec4(light(image, f0), light(next, f1), light(image, b0), light(next, b1));
+  float mean = dot(a, vec4(.25));
+  a -= mean;
+  b_ = vec4(clamp(vec3(texture(ahead, f0).z, texture(back, b1).z, length((f + b) / grid) * .1), 0., 1.), moment);
+  c = vec4(light(image, uv) - mean, light(next, uv) - mean, mean, 0);
+}`;
+  const REFINED = `${HEAD}${PATHS}
+uniform sampler2D choice0;
+uniform sampler2D choice1;
+void main() {
+  vec2 uv = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y) / size;
+  float t = moment;
+  vec3 before = texture(image, uv).rgb, after = texture(next, uv).rgb;
+  if (textureLod(ahead, vec2(.5), 20.).z > .055) { color = vec4(t < .5 ? before : after, 1); return; }
+  paths(uv);
+  vec4 pairs = vec4(1. - t, t, 1. - t, t) + .02;
+  vec4 w = exp(clamp(texture(choice0, uv), -8., 8.)) * pairs;
+  vec2 v = exp(clamp(texture(choice1, uv).xy, -8., 8.)) * pairs.xy * .05;
+  vec3 sum = texture(image, f0).rgb * w.x + texture(next, f1).rgb * w.y + texture(image, b0).rgb * w.z + texture(next, b1).rgb * w.w + before * v.x + after * v.y;
+  color = vec4(sum / (dot(w, vec4(1)) + v.x + v.y), 1);
+}`;
+
+  // Mémoire : ce que le réseau avait dessiné à l'image précédente, remis en place selon le mouvement.
+  // Une image doublée tient dans une texture de taille simple, 4 points par texel.
+  const RECALL = `${HEAD}
+uniform sampler2D memory;
+uniform sampler2D back;
+vec4 cubic(float t) { return vec4(((-.5 * t + 1.) * t - .5) * t, (1.5 * t - 2.5) * t * t + 1., ((-1.5 * t + 2.) * t + .5) * t, (.5 * t - .5) * t * t); }
+void main() {
+  ivec2 last = textureSize(memory, 0) * 2 - 1;
+  vec2 cell = 2. * size / vec2(textureSize(back, 0));
+  vec4 found;
+  for (int i = 0; i < 4; i++) {
+    vec2 p = floor(gl_FragCoord.xy) * 2. + vec2(i & 1, i >> 1);
+    p += texture(back, (p + .5) / (2. * size)).xy * cell;
+    ivec2 o = ivec2(floor(p));
+    vec4 wx = cubic(p.x - float(o.x)), wy = cubic(p.y - float(o.y));
+    float sum = 0.;
+    for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) {
+      ivec2 q = clamp(o + ivec2(x, y) - 1, ivec2(0), last);
+      sum += texelFetch(memory, q >> 1, 0)[(q.y & 1) * 2 + (q.x & 1)] * wx[x] * wy[y];
+    }
+    found[i] = sum;
+  }
+  color = found;
+}`;
+  // Là où l'ancien dessin et le nouveau s'accordent, l'ancien compte pour 60 % ; ailleurs (objet découvert, erreur de suivi), pour rien.
+  const FUSE = `${HEAD}
+uniform sampler2D old;
+void main() {
+  edge = textureSize(image, 0) - 1;
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  float gap = 0.;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    ivec2 q = clamp(p + ivec2(x, y), ivec2(0), edge);
+    gap += abs(dot(texelFetch(old, q, 0) - texelFetch(image, q, 0), vec4(.25)));
+  }
+  gap /= 9. * .03;
+  color = clamp(mix(texelFetch(image, p, 0), texelFetch(old, p, 0), .6 * exp(-gap * gap)), 0., 1.);
 }`;
   const SHOW = `${HEAD}
 float noise(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
@@ -334,18 +409,28 @@ void main() {
     return target;
   }
 
-  /* Réseau de neurones : 7 convolutions 3×3 de 16 canaux (4 textures de 4 valeurs) */
+  /* Réseaux de neurones : suites de convolutions 3×3. Un canal est une composante de texture, 4 par texture. */
+  const REDRAW = [0, 1, 1, 1, 1, 0, 0].map((relu) => ({ dilation: 1, relu }));
+  REDRAW[6].skip = true; // la première couche s'ajoute à l'entrée de la dernière
+  const SHAPES = {
+    faithful: { inputs: 1, layers: REDRAW, last: 1 },
+    cleaned: { inputs: 1, layers: REDRAW, last: 1 },
+    filmed: { inputs: 1, layers: REDRAW, last: 1 },
+    blend: { inputs: 3, layers: [1, 2, 4, 1].map((dilation, i) => ({ dilation, relu: i < 3 })), last: 2 },
+  };
   const networks = {};
   function network(name) {
     if (networks[name]) return networks[name];
+    const shape = SHAPES[name];
     const half = new Uint16Array(Uint8Array.from(atob(NETWORKS[name]), (c) => c.charCodeAt(0)).buffer);
     const weights = Float32Array.from(half, (h) => {
       const e = (h >> 10) & 31;
       return (h >> 15 ? -1 : 1) * (e ? 2 ** (e - 15) * (1 + (h & 1023) / 1024) : (2 ** -14 * (h & 1023)) / 1024);
     });
     let used = 0;
-    return (networks[name] = Array.from({ length: 7 }, (_, layer) => {
-      const [inputs, outputs, width] = [layer ? 4 : 1, layer === 6 ? 1 : 4, layer ? 4 : 1];
+    return (networks[name] = shape.layers.map(({ dilation, relu, skip }, layer) => {
+      const gray = !layer && shape.inputs === 1; // l'image elle-même : seule sa luminance entre
+      const [inputs, outputs, width] = [layer ? 4 : shape.inputs, layer === shape.layers.length - 1 ? shape.last : 4, gray ? 1 : 4];
       const stride = 1 + inputs * 9 * width; // en vec4 : un biais, puis les poids
       const range = (n) => [...Array(n).keys()];
       const code = `#version 300 es
@@ -359,37 +444,47 @@ void main() {
   ivec2 p = ivec2(gl_FragCoord.xy), last = textureSize(t0, 0) - 1, q;
   vec4 v;
   ${range(outputs).map((o) => `vec4 a${o} = w[${o * stride}];`).join(" ")}
-  ${range(9).map((n) => `q = clamp(p + ivec2(${(n % 3) - 1}, ${Math.floor(n / 3) - 1}), ivec2(0), last);
+  ${range(9).map((n) => `q = clamp(p + ivec2(${((n % 3) - 1) * dilation}, ${(Math.floor(n / 3) - 1) * dilation}), ivec2(0), last);
   ${range(inputs).map((i) => {
-    const read = !layer ? "v.x = dot(texelFetch(t0, q, 0).rgb, vec3(.2126, .7152, .0722));" : `v = texelFetch(t${i}, q, 0)${layer === 6 ? ` + texelFetch(s${i}, q, 0)` : ""};`;
+    const read = gray ? "v.x = dot(texelFetch(t0, q, 0).rgb, vec3(.2126, .7152, .0722));" : `v = texelFetch(t${i}, q, 0)${skip ? ` + texelFetch(s${i}, q, 0)` : ""};`;
     return read + range(outputs).map((o) => {
       const at = o * stride + 1 + (i * 9 + n) * width;
       return `a${o} += ${range(width).map((k) => `w[${at + k}] * v.${"xyzw"[k]}`).join(" + ")};`;
     }).join(" ");
   }).join("\n  ")}`).join("\n  ")}
-  ${range(outputs).map((o) => `r${o} = ${layer > 0 && layer < 5 ? `max(a${o}, 0.)` : `a${o}`};`).join(" ")}
+  ${range(outputs).map((o) => `r${o} = ${relu ? `max(a${o}, 0.)` : `a${o}`};`).join(" ")}
 }`;
       const { p } = program(code);
       gl.uniformBlockBinding(p, 0, 0);
       const buffer = gl.createBuffer();
       gl.bindBuffer(gl.UNIFORM_BUFFER, buffer);
       gl.bufferData(gl.UNIFORM_BUFFER, weights.subarray(used, (used += outputs * stride * 4)), gl.STATIC_DRAW);
-      return { code, buffer };
+      return { code, buffer, outputs, skip };
     }));
   }
-  function redraw(name, source, size, target) {
-    const bank = (i, count = 4) => surface(`net${i} ${size}`, size, gl.RGBA16F, count);
-    // Deux zones servent à tour de rôle ; la première couche est gardée pour la dernière.
-    const route = [[null, 0], [0, 1], [1, 2], [2, 1], [1, 2], [2, 1], [1, 3]];
-    network(name).forEach(({ code, buffer }, layer) => {
-      const [from, to] = route[layer];
-      const textures = layer ? Object.fromEntries(bank(from).textures.map((t, i) => [`t${i}`, t])) : { t0: source };
-      if (layer === 6) bank(0).textures.forEach((t, i) => (textures[`s${i}`] = t));
+  /** Passe des textures dans un réseau. output : zone qui reçoit le résultat. */
+  function think(name, textures, size, output) {
+    const bank = (i) => surface(`net${i} ${size}`, size, gl.RGBA16F, 4);
+    let from = textures;
+    // Deux zones servent à tour de rôle ; la première couche est gardée si la dernière en a besoin.
+    network(name).forEach(({ code, buffer, skip }, layer, all) => {
+      const inputs = Object.fromEntries(from.map((t, i) => [`t${i}`, t]));
+      if (skip) bank(0).textures.forEach((t, i) => (inputs[`s${i}`] = t));
       gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, buffer);
-      pass(code, bank(to, to === 3 ? 1 : 4), textures);
+      from = pass(code, layer === all.length - 1 ? output : bank(layer ? 1 + (layer & 1) : 0), inputs).textures;
     });
+    return output;
+  }
+  /** Double la taille d'une image. memory : s'aider de l'image précédente ; back : mouvement vers elle, s'il est connu. */
+  function redraw(name, source, size, target, memory, back) {
+    let detail = think(name, [source], size, surface(`detail ${size}`, size, gl.RGBA16F));
+    if (memory) {
+      const last = surfaces.get(`memory${turn ^ 1}`);
+      const old = back && last && String(last.size) === String(size) ? pass(RECALL, surface("recall", size, gl.RGBA16F), { image: source, memory: last.texture, back: back.texture }, {}, true) : detail;
+      detail = pass(FUSE, surface(`memory${turn}`, size, gl.RGBA16F), { image: detail.texture, old: old.texture });
+    }
     // Couleurs lues avec interpolation ; les détails passent par texelFetch, qui l'ignore.
-    return pass(ASSEMBLE, target, { image: source, detail: bank(3, 1).texture }, {}, true);
+    return pass(ASSEMBLE, target, { image: source, detail: detail.texture }, {}, true);
   }
 
   const input = gl.createTexture();
@@ -406,23 +501,25 @@ void main() {
   /* Mouvement entre l'image précédente et l'actuelle */
   let turn = 0;
   let ready = 0; // images consécutives de même taille déjà préparées
-  function pyramid(source, side) {
-    let size = source.size.map((n) => Math.ceil(n / 2));
+  /** side : nom de la suite de tailles. full : commence à la taille de l'image au lieu de sa moitié. */
+  function pyramid(source, side, full = false) {
+    let size = full ? source.size : source.size.map((n) => Math.ceil(n / 2));
     const levels = [];
     for (let i = 0; i === 0 || Math.min(...size) >= 12; i++) {
-      const target = surface(`luma${side} ${i}`, size, gl.R16F);
+      const target = surface(`${side} ${i}`, size, gl.R16F);
       pass(LUMA, target, { image: i ? levels[i - 1].texture : source.texture }, { first: !i }, true);
       levels.push(target);
       size = size.map((n) => Math.ceil(n / 2));
     }
     return levels;
   }
-  function track(name, from, to, finest) {
+  /** fine : précision du dernier niveau, en points. */
+  function track(name, from, to, finest, fine = 0.25) {
     let coarse;
     for (let i = from.length - 1; i >= finest; i--) {
       const { size } = from[i];
       const raw = surface(`${name} ${i}`, size, gl.RGBA16F);
-      pass(FLOW, raw, { image: from[i].texture, other: to[i].texture, coarse: (coarse ?? from[i]).texture }, { start: !coarse }, true);
+      pass(FLOW, raw, { image: from[i].texture, other: to[i].texture, coarse: (coarse ?? from[i]).texture }, { start: !coarse, wide: coarse ? (i === finest ? fine * 4 : 1) : 2, fine: i === finest ? fine : 0.25 }, true);
       const mips = i === finest ? Math.floor(Math.log2(Math.max(...size))) + 1 : 1;
       coarse = pass(SETTLE, surface(`${name} net ${i} ${mips}`, size, gl.RGBA16F, 1, mips), { image: raw.texture });
     }
@@ -432,6 +529,7 @@ void main() {
     return coarse;
   }
   let shown, previous, ahead, back;
+  let seen = 0; // images consécutives gardées en mémoire par le réseau
 
   return {
     gl,
@@ -441,16 +539,30 @@ void main() {
       gl.bindTexture(gl.TEXTURE_2D, input);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
     },
-    /** Prépare l'image chargée, de taille from, à la taille to. ai : réseau de neurones ; clean : 0 à 1 ; motion : 0, 1 (suivre le mouvement) ou 2 (plus finement). */
-    prepare(from, to, { ai = false, sharp = 0, clean = 0, motion = 0 }) {
+    /**
+     * Prépare l'image chargée, de taille from, à la taille to.
+     * ai : réseau de neurones, "drawn" (dessins) ou "filmed" ; memory : il s'aide des images précédentes ;
+     * clean : 0 à 1 ; motion : 0, 1 (suivre le mouvement) ou 2 (plus finement).
+     */
+    prepare(from, to, { ai = null, memory = false, sharp = 0, clean = 0, motion = 0 }) {
       let image = { texture: input, size: from };
       const small = Math.max(to[0] / from[0], to[1] / from[1]);
       if (clean) image = pass(CLEAN, surface("clean", from), { image: input }, { strength: 0.01 + 0.035 * clean });
+      turn ^= 1;
+      let recall;
+      const remember = ai && memory && small > 1.15;
+      if (remember) {
+        const now = pyramid(image, `source${turn}`, true);
+        const old = now.map((_, i) => surfaces.get(`source${turn ^ 1} ${i}`));
+        seen = old.every((s, i) => s && String(s.size) === String(now[i].size)) ? seen + 1 : 1;
+        if (seen > 1) recall = track("recall", now, old, 0, 0.125);
+      } else seen = 0;
       for (let i = 0; image.size[0] < to[0] || image.size[1] < to[1]; i++) {
         const left = to[0] / image.size[0];
         if (ai && left > 1.15) {
           const size = image.size.map((n) => n * 2);
-          image = redraw(clean && !i ? "cleaned" : "faithful", image.texture, image.size, surface(`double${i}`, size));
+          const name = ai === "filmed" ? "filmed" : clean && !i ? "cleaned" : "faithful";
+          image = redraw(name, image.texture, image.size, surface(`double${i}`, size), remember && !i, recall);
         } else {
           // Une étape double au plus la taille : au-delà, EASU laisse des escaliers.
           const size = image.size.map((n, axis) => Math.min(n * 2, to[axis]));
@@ -460,21 +572,20 @@ void main() {
         }
       }
       if (image.size[0] > to[0] || image.size[1] > to[1]) image = resize(image, to, surface("fit", to));
-      turn ^= 1;
       const same = shown && shown.size[0] === to[0] && shown.size[1] === to[1];
       previous = shown;
       // Le réseau et la réduction donnent déjà une image nette : la netteté y est plus légère.
       shown = pass(RCAS, surface(`image${turn}`, to), { image: image.texture }, { sharp: ai || small < 1 ? sharp * 0.5 : sharp });
       ready = motion ? (same ? ready + 1 : 1) : 0;
       if (!motion) return;
-      const now = pyramid(shown, turn);
+      const now = pyramid(shown, `luma${turn}`);
       if (ready < 2) return;
       const before = now.map((_, i) => surfaces.get(`luma${turn ^ 1} ${i}`));
       ahead = track("ahead", before, now, 2 - motion);
       back = track("back", now, before, 2 - motion);
     },
-    /** Affiche l'image préparée, ou une image intermédiaire si moment est entre 0 (la précédente) et 1 (l'actuelle). */
-    show(moment = 1) {
+    /** Affiche l'image préparée, ou une image intermédiaire si moment est entre 0 (la précédente) et 1 (l'actuelle). refine : le réseau choisit les trajets. */
+    show(moment = 1, refine = false) {
       const { size } = shown;
       if (canvas.width !== size[0]) canvas.width = size[0];
       if (canvas.height !== size[1]) canvas.height = size[1];
@@ -482,17 +593,22 @@ void main() {
       if (ready < 2 || moment >= 1) return pass(SHOW, screen, { image: shown.texture });
       if (moment <= 0) return pass(SHOW, screen, { image: previous.texture });
       const grid = ahead.size.map((n) => 1 / n);
-      pass(BLEND, screen, { image: previous.texture, next: shown.texture, ahead: ahead.texture, back: back.texture }, { moment, grid }, true);
+      const textures = { image: previous.texture, next: shown.texture, ahead: ahead.texture, back: back.texture };
+      if (!refine) return pass(BLEND, screen, textures, { moment, grid }, true);
+      const half = size.map((n) => Math.ceil(n / 2));
+      const paths = pass(CANDIDATES, surface("paths", half, gl.RGBA16F, 3), textures, { moment, grid }, true);
+      const choice = think("blend", paths.textures, half, surface("choice", half, gl.RGBA16F, 2));
+      pass(REFINED, screen, { ...textures, choice0: choice.textures[0], choice1: choice.textures[1] }, { moment, grid }, true);
     },
     /** Oublie le mouvement en cours (saut dans la vidéo, autre vidéo). */
     reset() {
-      ready = 0;
+      ready = seen = 0;
     },
     /** Libère la mémoire de la carte ; les zones utiles sont recréées à la prochaine image. */
     trim() {
       for (const name of [...surfaces.keys()]) discard(name);
       shown = previous = ahead = back = undefined;
-      ready = 0;
+      ready = seen = 0;
     },
   };
 };

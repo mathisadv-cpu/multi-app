@@ -89,21 +89,46 @@ impl Sound {
     }
 }
 
+/// Genre de vidéo pour lequel le réseau de l'upscaler est entraîné.
+#[derive(Clone, Copy, PartialEq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Content {
+    Auto,
+    Drawn,
+    Filmed,
+}
+
 /// Amélioration des vidéos par la carte graphique ; chaque réglage est décrit dans upscale.js.
 #[derive(Clone, Copy, PartialEq, Serialize, serde::Deserialize)]
 struct Upscale {
     factor: f64,
     ai: f64,
+    content: Content,
+    memory: bool,
+    recall: f64,
     sharp: f64,
     clean: f64,
     shrink: bool,
     fps: u32,
     times: u32,
+    refine: f64,
 }
 
 impl Default for Upscale {
     fn default() -> Self {
-        Self { factor: 1.0, ai: 0.0, sharp: 0.0, clean: 0.0, shrink: false, fps: 0, times: 0 }
+        Self {
+            factor: 1.0,
+            ai: 0.0,
+            content: Content::Drawn,
+            memory: false,
+            recall: 1.0,
+            sharp: 0.0,
+            clean: 0.0,
+            shrink: false,
+            fps: 0,
+            times: 0,
+            refine: 0.0,
+        }
     }
 }
 
@@ -127,6 +152,9 @@ struct Snapshot {
     adblock: bool,
     #[serde(skip)]
     quality: Quality,
+    /// À définition égale, prendre la version la moins compressée.
+    #[serde(skip)]
+    best_source: bool,
     #[serde(skip)]
     sound: Sound,
     #[serde(skip)]
@@ -282,7 +310,8 @@ fn create_service(app: &AppHandle, service: &'static Service, url: Url) -> Resul
         Quality::Highest => Some("Infinity"),
     };
     if let Some(limit) = limit {
-        builder = builder.initialization_script(include_str!("quality.js").replacen("= __LIMIT__", &format!("= {limit}"), 1));
+        let script = include_str!("quality.js").replacen("= __LIMIT__", &format!("= {limit}"), 1);
+        builder = builder.initialization_script(script.replacen("= __SOURCE__", &format!("= {}", options.best_source), 1));
     }
     if options.quality == Quality::Highest && service.fake_screen() {
         let domains = serde_json::to_string(service.domains).map_err(err)?;
@@ -580,17 +609,19 @@ async fn set_theme(app: AppHandle, theme: String, backdrop: (u8, u8, u8)) -> Res
 }
 
 #[tauri::command]
-async fn set_quality(app: AppHandle, quality: Quality) -> Result {
+async fn set_quality(app: AppHandle, quality: Quality, best_source: bool) -> Result {
     let before = {
         let shell = app.state::<Shell>();
         let mut state = shell.state.lock().unwrap();
-        std::mem::replace(&mut state.quality, quality)
+        (std::mem::replace(&mut state.quality, quality), std::mem::replace(&mut state.best_source, best_source))
     };
+    let (before, source_changed) = (before.0, before.1 != best_source && quality != Quality::Auto);
     // Comme pour le bloqueur, les scripts sont fixés à la création de la vue.
     let screen_changed = (before == Quality::Highest) != (quality == Quality::Highest);
     for service in services::SERVICES {
         let concerned = match service.id {
-            "youtube" | "twitch" => before != quality,
+            "youtube" => before != quality || source_changed,
+            "twitch" => before != quality,
             _ => screen_changed && service.fake_screen(),
         };
         if concerned && app.get_webview(service.id).is_some() {
@@ -615,17 +646,21 @@ async fn set_sound(app: AppHandle, sound: Sound) -> Result {
 
 #[tauri::command]
 async fn set_upscale(app: AppHandle, upscale: Upscale) -> Result {
-    if [upscale.factor, upscale.ai, upscale.sharp, upscale.clean].iter().any(|n| !n.is_finite()) {
+    if [upscale.factor, upscale.ai, upscale.recall, upscale.sharp, upscale.clean, upscale.refine].iter().any(|n| !n.is_finite()) {
         return Err("réglage invalide".into());
     }
     let upscale = Upscale {
         factor: upscale.factor.clamp(1.0, 8.0),
         ai: upscale.ai.max(0.0),
+        content: upscale.content,
+        memory: upscale.memory,
+        recall: upscale.recall.max(1.0),
         sharp: upscale.sharp.clamp(0.0, 1.0),
         clean: upscale.clean.clamp(0.0, 1.0),
         shrink: upscale.shrink,
         fps: upscale.fps.min(240),
         times: upscale.times.min(8),
+        refine: upscale.refine.max(0.0),
     };
     app.state::<Shell>().state.lock().unwrap().upscale = upscale;
     for service in services::SERVICES.iter().filter(|s| s.upscale()) {

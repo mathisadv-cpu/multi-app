@@ -42,10 +42,10 @@ L'APK est signé avec `%USERPROFILE%\.tauri\multi-app-android.jks` et le mot de 
 - `src-tauri/src/services.rs`, `ui/app.js` et `android/…/Service.java` : liste des services (même liste dans les trois).
 - `android/app/src/main/java/fr/multiapp/android/` : app Android. `MainActivity` (écrans), `Page` (une page web), `Engine` (moteur et bloqueur), `Updater` (mises à jour), `Ui` (thèmes et dessins).
 - `android/app/src/main/assets/multiapp/` : extension interne qui ajoute aux pages les scripts de `src-tauri` et celui du mini-lecteur.
-- `src-tauri/src/quality.js` : définition demandée sur YouTube et Twitch (1080p, ou la plus haute disponible).
+- `src-tauri/src/quality.js` : définition demandée sur YouTube et Twitch (1080p, ou la plus haute disponible) et version la moins compressée.
 - `src-tauri/src/screen.js` : annonce un écran 8K aux services de films et séries. Ne contourne ni DRM ni HDCP.
 - `src-tauri/src/audio.js` : égaliseur et volume équilibré, jamais sur une vidéo protégée.
-- `ui/upscaler.js` : tout le travail de la carte graphique (nettoyage, agrandissement, réduction, images intermédiaires). `ui/networks.js` : poids du réseau de neurones. `src-tauri/src/upscale.js` : applique le tout à la vidéo d'une page.
+- `ui/upscaler.js` : tout le travail de la carte graphique (nettoyage, agrandissement, réduction, images intermédiaires). `ui/networks.js` : poids des réseaux de neurones, dont la forme est décrite par `SHAPES` dans `upscaler.js`. `src-tauri/src/upscale.js` : applique le tout à la vidéo d'une page.
 - Fenêtre « Nouveautés » : le texte est dans `ui/index.html` (`#news`). Augmenter `NEWS` dans `ui/app.js` la montre à nouveau après une mise à jour.
 - `ui/style.css` : un thème de couleur est une teinte (`--h`), tout le reste en découle. Pour en ajouter un : une ligne `data-color` et un bouton dans `ui/index.html`.
 - `src-tauri/src/adblock.rs` : installation du bloqueur (uBlock Origin Lite, licence GPLv3, dans `src-tauri/ublock`).

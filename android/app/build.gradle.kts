@@ -61,7 +61,8 @@ val pages = tasks.register<Copy>("pages") {
     for ((name, limit) in mapOf("quality-high.js" to "1080", "quality-highest.js" to "Infinity")) {
         from("$source/src/quality.js") {
             rename { name }
-            filter { it.replace("= __LIMIT__", "= $limit") }
+            // Sur téléphone, YouTube garde le format que la puce sait lire sans vider la batterie.
+            filter { it.replace("= __LIMIT__", "= $limit").replace("= __SOURCE__", "= false") }
         }
     }
 }

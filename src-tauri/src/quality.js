@@ -1,8 +1,10 @@
 // Demande la meilleure définition sur les lecteurs qui le permettent.
 // __LIMIT__ : hauteur maximale en pixels, remplacée par main.rs (Infinity : la plus haute disponible).
+// __SOURCE__ : à définition égale, prendre la version la moins compressée.
 // Netflix, Disney+, Prime Video et Crunchyroll la choisissent eux-mêmes.
 (() => {
   const LIMIT = __LIMIT__;
+  const SOURCE = __SOURCE__;
   const host = location.hostname;
   let apply;
   if (host === "www.youtube.com" || host === "m.youtube.com") {
@@ -17,6 +19,19 @@
         localStorage.setItem("yt-player-av1-pref", JSON.stringify({ data: "8192", expiration: creation + 2592e6, creation }));
       }).catch(() => {});
     }
+    /** Version la moins compressée d'une définition : son numéro, ou undefined pour laisser YouTube choisir. */
+    const richest = (player, quality) => {
+      const open = player.getAvailableQualityData?.().filter((q) => q.quality === quality && q.isPlayable) ?? [];
+      // « 1080p Premium », si l'abonnement y donne droit.
+      const premium = open.find((q) => q.paygatedQualityDetails || /premium/i.test(q.qualityLabel));
+      if (premium?.formatId) return premium.formatId;
+      const labels = open.map((q) => q.qualityLabel);
+      // À qualité égale, l'AV1 demande environ 30 % de débit en moins que le VP9.
+      const worth = (f) => f.bitrate * (f.mimeType.includes("av01") ? 1.4 : 1);
+      const formats = (player.getPlayerResponse?.()?.streamingData?.adaptiveFormats ?? []).filter((f) => f.quality === quality && labels.includes(f.qualityLabel) && /vp0?9|av01/.test(f.mimeType));
+      const best = formats.sort((a, b) => worth(b) - worth(a))[0];
+      return best && String(best.itag);
+    };
     // Une seule fois par vidéo : un choix manuel dans le menu reste respecté.
     let done = null;
     // Téléphone : si plus d'une image sur cinq se perd pendant 4 s, on descend d'un cran, jusqu'à 720p.
@@ -42,7 +57,7 @@
       const best = player.getAvailableQualityLevels?.().find((level) => HEIGHTS[level] <= LIMIT);
       if (!best) return;
       done = id;
-      player.setPlaybackQualityRange?.(best, best);
+      player.setPlaybackQualityRange?.(best, best, SOURCE ? richest(player, best) : undefined);
     };
   } else if (host === "www.twitch.tv") {
     try {

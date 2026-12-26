@@ -12,7 +12,16 @@
 
 </div>
 
-## Nouveau : la version téléphone
+## Nouveautés de la version 1.8 sur Windows
+
+Quatre options de plus pour l'image, dans **Réglages**. Elles sont coupées au départ.
+
+- **Détails sur plusieurs images** : l'upscaler réutilise les détails des images précédentes, remis en place selon le mouvement. L'image est plus stable et scintille moins, l'effet reste discret. Une légère traînée peut apparaître derrière les objets très rapides.
+- **IA selon la vidéo** : un réseau pour les dessins animés, un autre pour les vidéos filmées et compressées. L'app peut choisir toute seule, d'après le titre et les mots-clés de la vidéo.
+- **Images générées par IA** : un petit réseau choisit le bon mouvement pour chaque point de l'image. Il y a moins de défauts autour des objets rapides, mais la carte graphique travaille plus.
+- **Meilleure source** : à définition égale, YouTube envoie la version la moins compressée, ou le « 1080p Premium » avec l'abonnement.
+
+## La version téléphone
 
 Les mêmes services dans une app Android, avec le vrai uBlock Origin.
 
@@ -27,9 +36,9 @@ Les mêmes services dans une app Android, avec le vrai uBlock Origin.
 
 L'upscaler, les images générées et l'égaliseur restent réservés à Windows.
 
-## Nouveautés de la version 1.7 sur Windows
+## L'image, améliorée par la carte graphique
 
-La carte graphique améliore les vidéos de YouTube, Twitch, TikTok, Arte et France TV. Tout se règle dans **Réglages**, partie **Image**, et les nouvelles options sont coupées au départ.
+Sur Windows, l'app améliore les vidéos de YouTube, Twitch, TikTok, Arte et France TV. Tout se règle dans **Réglages**, partie **Image**.
 
 - **Images générées (« frame gen »)** : une vidéo contient souvent 24, 30 ou 60 images par seconde. L'app suit le mouvement entre deux images et crée celles qui manquent, pour des mouvements beaucoup plus fluides. Au choix : 60, 120 ou 240 images/s, ou ×2 à ×8, dans la limite de ton écran. L'image peut se dégrader un peu autour des objets rapides, et elle arrive avec une image de retard sur le son.
 - **Upscaler par IA** : un petit réseau de neurones redessine les détails fins des vidéos plus petites que ton écran, jusqu'à ×8.
@@ -38,7 +47,7 @@ La carte graphique améliore les vidéos de YouTube, Twitch, TikTok, Arte et Fra
 
 La carte est testée avant l'activation, et l'app réduit le travail toute seule si elle ne suit plus. Les services payants protègent leurs vidéos : ces options n'y agissent pas.
 
-<img src="docs/image.png" alt="Réglages de l'image : upscaler, méthode, netteté, nettoyage, 4K et 8K affinées, images générées">
+<img src="docs/image.png" alt="Réglages de l'image : upscaler, méthode, IA selon la vidéo, détails sur plusieurs images, netteté, nettoyage, 4K et 8K affinées, images générées">
 
 **Une vidéo en 360p, sans puis avec l'upscaler par IA**
 
@@ -120,7 +129,8 @@ Il faut Android 8 ou plus et un processeur 64 bits (ARM). L'app a été testée 
 - [Rust](https://www.rust-lang.org), [Tauri 2](https://tauri.app) et Microsoft WebView2
 - [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home), licence GPLv3, non modifié
 - [FidelityFX Super Resolution 1.0](https://github.com/GPUOpen-Effects/FidelityFX-FSR) d'AMD, licence MIT, adapté en WebGL
-- [ArtCNN](https://github.com/Artoriuz/ArtCNN), réseau de neurones de João Chrisóstomo, licence MIT, adapté en WebGL
+- [ArtCNN](https://github.com/Artoriuz/ArtCNN), réseau de neurones de João Chrisóstomo, licence MIT, adapté en WebGL. Les réseaux pour vidéos filmées et pour les images générées sont entraînés pour Multi App
+- Films d'entraînement : *Tears of Steel* et *Spring*, © Blender Foundation, [CC BY](https://creativecommons.org/licenses/by/4.0/) ; *Sita Sings the Blues* de Nina Paley, CC0 ; séquences de test de Taurus Media Technik, sans restriction
 - [GeckoView](https://mozilla.github.io/geckoview/) de Mozilla, licence MPL 2.0, et [uBlock Origin](https://github.com/gorhill/uBlock), licence GPLv3, sur Android
 - [TwitchAdSolutions](https://github.com/pixeltris/TwitchAdSolutions), licence MIT
 
