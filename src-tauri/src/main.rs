@@ -711,7 +711,67 @@ async fn install_update(app: AppHandle) -> Result {
     }
 }
 
+/// Présent dans le dossier de l'app quand l'accélération matérielle est coupée.
+/// WebView2 lit ce choix à son démarrage : il doit être connu avant l'interface.
+const NO_GPU: &str = "no-gpu";
+
+#[derive(Serialize)]
+struct Gpu {
+    /// En service depuis le démarrage.
+    active: bool,
+    /// Choix pour le prochain démarrage.
+    wanted: bool,
+}
+
+struct GpuActive(bool);
+
+#[tauri::command]
+fn get_gpu(app: AppHandle, active: State<'_, GpuActive>) -> Result<Gpu> {
+    let marker = app.path().app_local_data_dir().map_err(err)?.join(NO_GPU);
+    Ok(Gpu { active: active.0, wanted: !marker.exists() })
+}
+
+#[tauri::command]
+fn set_gpu(app: AppHandle, enabled: bool) -> Result {
+    let folder = app.path().app_local_data_dir().map_err(err)?;
+    let marker = folder.join(NO_GPU);
+    if !enabled {
+        std::fs::create_dir_all(&folder).map_err(err)?;
+        std::fs::write(marker, "").map_err(err)
+    } else if marker.exists() {
+        std::fs::remove_file(marker).map_err(err)
+    } else {
+        Ok(())
+    }
+}
+
+#[tauri::command]
+async fn restart(app: AppHandle) {
+    app.restart()
+}
+
+/// Coupe la carte graphique pour l'interface et tous les services, qui partagent le même moteur.
+fn start_gpu(identifier: &str) -> bool {
+    const ARGS: &str = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS";
+    const OFF: &str = "--disable-gpu";
+    // Un redémarrage hérite des variables de l'ancienne instance : repartir sans l'option.
+    let given = std::env::var(ARGS).unwrap_or_default();
+    let mut args: Vec<&str> = given.split_whitespace().filter(|a| *a != OFF).collect();
+    let off = std::env::var_os("LOCALAPPDATA").is_some_and(|dir| std::path::Path::new(&dir).join(identifier).join(NO_GPU).exists());
+    if off {
+        args.push(OFF);
+    }
+    if args.is_empty() {
+        std::env::remove_var(ARGS);
+    } else {
+        std::env::set_var(ARGS, args.join(" "));
+    }
+    !off
+}
+
 fn main() {
+    let context = tauri::generate_context!();
+    let gpu = start_gpu(&context.config().identifier);
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Ok(window) = main_window(app) {
@@ -728,6 +788,7 @@ fn main() {
                 .build(),
         )
         .manage(Shell::default())
+        .manage(GpuActive(gpu))
         .invoke_handler(tauri::generate_handler![
             get_state,
             open_service,
@@ -752,6 +813,9 @@ fn main() {
             set_always_on_top,
             get_autostart,
             set_autostart,
+            get_gpu,
+            set_gpu,
+            restart,
             ui_ready,
             check_update,
             install_update
@@ -784,6 +848,6 @@ fn main() {
             }
             _ => {}
         })
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("impossible de démarrer Multi App");
 }

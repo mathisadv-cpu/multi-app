@@ -407,12 +407,13 @@ for (const name of ["theme", "color"]) {
     };
   }
 }
-const applyScene = () => ($("backdrop").dataset.scene = prefs.scene);
+// Sans carte graphique, le fond animé occuperait un cœur entier du processeur.
+const applyScene = () => ($("backdrop").dataset.scene = gpu.active ? prefs.scene : "still");
 // Le fond bouge lentement : 30 images par seconde suffisent, même sur un écran à 240 Hz.
 // Il attend quand un service est affiché ou que la fenêtre passe en arrière-plan.
 let drift = 0;
 setInterval(() => {
-  if ($("backdrop").hidden || prefs.scene === "still" || !document.hasFocus()) return;
+  if ($("backdrop").hidden || $("backdrop").dataset.scene === "still" || !document.hasFocus()) return;
   drift += 33;
   for (const animation of $("backdrop").getAnimations({ subtree: true })) animation.currentTime = drift;
 }, 33);
@@ -448,6 +449,22 @@ function changeSound(change) {
 $("preset").onchange = (e) => changeSound(PRESETS[e.target.value]);
 for (const band of BANDS) $(band).oninput = (e) => changeSound({ [band]: +e.target.value });
 $("level").onchange = (e) => changeSound({ level: e.target.checked });
+
+/* Accélération matérielle : le choix est lu au démarrage de l'app, avant l'interface */
+let gpu = { active: true, wanted: true };
+async function readGpu() {
+  gpu = await invoke("get_gpu").catch(() => gpu);
+  $("gpu").checked = gpu.wanted;
+  $("gpu-restart").hidden = gpu.wanted === gpu.active;
+  $("scene").disabled = !gpu.active;
+  applyScene();
+}
+const gpuRead = readGpu();
+$("gpu").onchange = async (e) => {
+  await run("set_gpu", { enabled: e.target.checked });
+  readGpu();
+};
+$("gpu-apply").onclick = () => run("restart");
 
 /* Image : la carte graphique est testée avant toute activation */
 let gpuTest;
@@ -507,6 +524,11 @@ async function applyUpscale() {
   $("upscale-info").hidden = !wanted;
   const off = { factor: 1, ai: 0, content: "drawn", memory: false, recall: 1, sharp: 0, clean: 0, shrink: false, fps: 0, times: 0, refine: 0 };
   if (!wanted) return run("set_upscale", { upscale: off });
+  await gpuRead;
+  if (!gpu.active) {
+    $("upscale-info").textContent = "Ces options demandent l'accélération matérielle, coupée dans la partie Lecture.";
+    return run("set_upscale", { upscale: off });
+  }
   $("upscale-info").textContent = "Test de ta carte graphique…";
   const cost = await (gpuTest ??= testGpu().catch(() => null));
   // Une vidéo à 60 images par seconde laisse 16 ms par image, à partager avec le reste.
@@ -540,7 +562,7 @@ for (const id of ["upscale", "method", "sharp", "clean", "smooth", "shrink", "co
 }
 
 /* Nouveautés : montrées une fois après une mise à jour, avant d'ouvrir le moindre service */
-const NEWS = 18;
+const NEWS = 19;
 function showNews() {
   const known = prefs.news;
   prefs.news = NEWS;

@@ -35,6 +35,9 @@
     "allow-set-always-on-top",
     "allow-get-autostart",
     "allow-set-autostart",
+    "allow-get-gpu",
+    "allow-set-gpu",
+    "allow-restart",
     "allow-ui-ready",
     "allow-check-update",
     "allow-install-update"

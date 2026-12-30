@@ -170,6 +170,14 @@
             <span><strong>Veille des services en arrière-plan</strong><small>Libère le processeur et la mémoire. Marche avec la pause automatique.</small></span>
             <input type="checkbox" id="sleep" role="switch">
           </label>
+          <label class="option" for="gpu">
+            <span><strong>Accélération matérielle</strong><small>À couper pour libérer la mémoire de ta carte graphique : le processeur et la RAM font alors le travail, pour l'app et tous les services. Les vidéos 4K risquent de saccader. Le fond animé et les améliorations d'image s'arrêtent.</small></span>
+            <input type="checkbox" id="gpu" role="switch">
+          </label>
+          <div class="option" id="gpu-restart" hidden>
+            <span><small role="status">Le changement s'applique au redémarrage de Multi App.</small></span>
+            <button class="secondary" id="gpu-apply">Redémarrer</button>
+          </div>
         </fieldset>
         <fieldset>
           <legend>Image</legend>
@@ -283,8 +291,12 @@
   <p class="toast" id="toast" role="alert" hidden></p>
 
   <dialog class="news" id="news" aria-labelledby="news-title">
-    <h2 id="news-title">Nouveautés de la version 1.8</h2>
-    <p>Quatre nouvelles options pour l'image, toutes désactivées au départ. Tu les trouves dans Réglages.</p>
+    <h2 id="news-title">Nouveautés de la version 1.8.1</h2>
+    <dl>
+      <dt>Accélération matérielle</dt>
+      <dd>Tu peux la couper dans Réglages, partie Lecture, pour tous les services d'un coup. Utile si ta carte graphique manque de mémoire.</dd>
+    </dl>
+    <p>Et depuis la version 1.8, quatre options pour l'image, désactivées au départ :</p>
     <dl>
       <dt>Détails sur plusieurs images</dt>
       <dd>L'upscaler réutilise les détails des images précédentes : l'image est plus stable et scintille moins. Une légère traînée peut apparaître derrière les objets très rapides.</dd>

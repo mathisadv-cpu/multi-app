@@ -53,6 +53,7 @@ L'APK est signé avec `%USERPROFILE%\.tauri\multi-app-android.jks` et le mot de 
 - `src-tauri/src/twitch-mute.js` : coupe le son pendant les pubs Twitch.
 - `src-tauri/src/mini.rs` et `mini.js` : mini-lecteur.
 - `src-tauri/src/sleep.rs` : veille des services masqués. `sound.rs` : son par service. `timer.rs` : minuteur.
+- `start_gpu` dans `src-tauri/src/main.rs` : accélération matérielle, coupée si le fichier `no-gpu` est dans le dossier de l'app. Lu au démarrage seulement.
 - `src-tauri/src/shortcuts.rs` : raccourcis clavier.
 - `ui/` : interface.
 
