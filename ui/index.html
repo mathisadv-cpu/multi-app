@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Multi App</title>
+  <title>Rust Multi App</title>
   <script src="theme.js"></script>
   <link rel="stylesheet" href="style.css">
   <script src="app.js" defer></script>
@@ -52,7 +52,7 @@
       <button data-nav="start" id="nav-start" title="Revenir à l'accueil du service"></button>
       <button id="star" aria-pressed="false" title="Ajouter à ma liste"><svg><use href="#i-star"/></svg></button>
     </div>
-    <p class="title" id="title" data-tauri-drag-region>Multi App</p>
+    <p class="title" id="title" data-tauri-drag-region>Rust Multi App</p>
     <div class="window-controls">
       <label class="timer" id="timer-box" title="Minuteur de veille">
         <svg><use href="#i-moon"/></svg><span id="timer-left"></span>
@@ -71,7 +71,7 @@
       <button id="fullscreen" title="Plein écran (F11)"><svg><use href="#i-expand"/></svg></button>
       <button id="minimize" title="Réduire"><svg><use href="#i-min"/></svg></button>
       <button id="maximize" title="Agrandir ou restaurer"><svg><use href="#i-max"/></svg></button>
-      <button id="close" title="Fermer Multi App"><svg><use href="#i-close"/></svg></button>
+      <button id="close" title="Fermer Rust Multi App"><svg><use href="#i-close"/></svg></button>
     </div>
     <div class="progress" id="progress" hidden></div>
   </header>
@@ -173,7 +173,7 @@
             <input type="checkbox" id="gpu" role="switch">
           </label>
           <div class="option" id="gpu-restart" hidden>
-            <span><small role="status">Le changement s'applique au redémarrage de Multi App.</small></span>
+            <span><small role="status">Le changement s'applique au redémarrage de Rust Multi App.</small></span>
             <button class="secondary" id="gpu-apply">Redémarrer</button>
           </div>
         </fieldset>
@@ -187,6 +187,10 @@
           <label class="option sub" for="method">
             <span><strong>Méthode</strong><small>L'IA redessine les détails fins. La méthode classique demande moins à ta carte.</small></span>
             <select id="method"><option value="ai">IA</option><option value="classic">Classique</option></select>
+          </label>
+          <label class="option sub" for="power">
+            <span><strong>Puissance de l'IA</strong><small>Une IA plus grosse est un peu plus fidèle, mais demande plus à ta carte graphique. En automatique, l'app choisit pour chaque vidéo et garde de la marge pour le reste. Si ta carte ne suit pas, une IA plus légère prend le relais.</small></span>
+            <select id="power"><option value="0">Automatique</option><option value="1">Légère</option><option value="2">Équilibrée</option><option value="3">Maximale</option></select>
           </label>
           <label class="option sub" for="content">
             <span><strong>IA selon la vidéo</strong><small>Un réseau pour les dessins animés, un autre pour les vidéos filmées. Désactivé, celui des dessins animés sert partout. En automatique, l'app se fie au titre et aux mots-clés.</small></span>
@@ -242,7 +246,7 @@
         <fieldset>
           <legend>Fenêtre et démarrage</legend>
           <label class="option" for="autostart">
-            <span><strong>Lancer avec Windows</strong><small>Multi App s'ouvre quand tu allumes ton PC.</small></span>
+            <span><strong>Lancer avec Windows</strong><small>Rust Multi App s'ouvre quand tu allumes ton PC.</small></span>
             <input type="checkbox" id="autostart" role="switch">
           </label>
           <label class="option" for="start">
@@ -289,15 +293,13 @@
   <p class="toast" id="toast" role="alert" hidden></p>
 
   <dialog class="news" id="news" aria-labelledby="news-title">
-    <h2 id="news-title">Nouveautés de la version 1.9.0</h2>
-    <p>L'app demande moins de mémoire, avec la même image et sans rien retirer. Tu n'as rien à régler.</p>
+    <h2 id="news-title">Multi App devient Rust Multi App</h2>
+    <p>Version 2.0.0. Le nom dit enfin avec quoi l'app est faite : du Rust. Tes connexions, ta liste, tes réglages et tes raccourcis sont gardés.</p>
     <dl>
-      <dt>Améliorations d'image plus légères</dt>
-      <dd>L'upscaler et les images générées par IA travaillent par petites bandes. Quand tu changes de définition ou coupes une option, la mémoire de la carte graphique est rendue.</dd>
-      <dt>Services masqués</dt>
-      <dd>Un service que tu quittes rend tout de suite la mémoire de ses améliorations d'image, et les retrouve quand tu y reviens.</dd>
-      <dt>Accueil</dt>
-      <dd>Le fond animé garde le même aspect et prend moins de place dans la carte graphique.</dd>
+      <dt>IA pour vidéos filmées, refaite</dt>
+      <dd>L'image est un peu plus nette, surtout les cheveux, les tissus et les décors. Pour en profiter, mets « IA selon la vidéo » sur Automatique dans les réglages.</dd>
+      <dt>Puissance de l'IA</dt>
+      <dd>Trois tailles d'IA selon ta carte graphique. En automatique, l'app choisit pour chaque vidéo. Une IA plus grosse demande plus à la carte.</dd>
     </dl>
     <form method="dialog"><button value="settings">Ouvrir les réglages</button><button class="main" value="close" autofocus>Fermer</button></form>
   </dialog>

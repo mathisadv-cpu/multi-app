@@ -1,6 +1,6 @@
 // Dessine la vidéo améliorée (voir ui/upscaler.js) par-dessus l'originale, qui reste intacte dessous.
 // __UPSCALE__ : réglages, remplacés par main.rs, puis mis à jour par __multiappUpscale :
-//   factor : agrandissement maximal (1 : aucun) ; ai : millions de pixels que le réseau peut traiter par seconde ;
+//   factor : agrandissement maximal (1 : aucun) ; ai : millions de pixels que chaque taille de réseau, de la petite à la grande, peut traiter par seconde (0 : écartée) ;
 //   content : pour quel genre de vidéo, "drawn" (dessin animé), "filmed" ou "auto" ; memory : s'aider des images précédentes ;
 //   recall : ce que coûte cette mémoire, par rapport au réseau seul ;
 //   sharp, clean : de 0 à 1 ; shrink : soigner la réduction des vidéos plus grandes que l'écran ;
@@ -11,7 +11,7 @@ if (!window.__multiappUpscale) {
   let settings = __UPSCALE__;
   let canvas, upscaler, video, pixels, request, ticking;
   let failed = false;
-  let relief = 0; // la carte peine : 1, sans mémoire ni réseau pour les images générées ; 2, sans réseau ; 3, sans images générées
+  let relief = 0; // la carte peine : 1, petit réseau, sans mémoire ni réseau pour les images générées ; 2, sans réseau ; 3, sans images générées
   let slow = 0;
   let late = 0;
   let seen = 0;
@@ -90,11 +90,15 @@ if (!window.__multiappUpscale) {
     if (fit < 0.95 && settings.shrink) return fit;
     return settings.clean || goal() ? Math.min(fit, 1) : 0;
   }
-  /** Le réseau double la taille autant de fois qu'il faut : tient-il dans le temps d'une image ? */
-  function affordable(from, scale, memory) {
-    let work = 0;
-    for (let size = 1; scale / size > 1.15; size *= 2) work += ((from[0] * from[1] * size * size) / 1e6) * (memory && size === 1 ? settings.recall : 1);
-    return relief < 2 && work / (gap || 1 / 30) <= settings.ai;
+  /** Plus grand réseau (1 à 3) qui tient dans le temps d'une image, ou 0. Au-delà du double, le petit prend la suite (voir prepare). */
+  function strongest(from, scale, memory) {
+    if (relief > 1) return 0;
+    const first = (from[0] * from[1]) / 1e6;
+    let more = memory ? first * (settings.recall - 1) : 0;
+    for (let size = 2; scale / size > 1.15; size *= 2) more += first * size * size;
+    // La carte peine : le petit réseau d'abord, avant de s'en passer.
+    const speeds = relief ? settings.ai.slice(0, 1) : settings.ai;
+    return speeds.findLastIndex((speed) => speed && first / speed + more / settings.ai[0] <= (gap || 1 / 30)) + 1;
   }
 
   /* Dessin animé ou vidéo filmée ? L'image seule trompe trop souvent : on lit le titre, la chaîne et les mots-clés. */
@@ -122,11 +126,13 @@ if (!window.__multiappUpscale) {
     const to = from.map((side) => Math.round(side * scale));
     if (Math.max(...from, ...to) > upscaler.gl.getParameter(upscaler.gl.MAX_TEXTURE_SIZE)) return hide();
     const smooth = !video.paused && goal() > 0;
-    const memory = settings.memory && relief < 1 && affordable(from, scale, true);
+    const memory = settings.memory && relief < 1 && strongest(from, scale, true) > 0;
+    const power = strongest(from, scale, memory);
     try {
       if (fresh || canvas.style.display === "none") upscaler.load(video);
       upscaler.prepare(from, to, {
-        ai: affordable(from, scale, memory) ? kind() : null,
+        ai: power ? kind() : null,
+        power,
         memory,
         sharp: settings.sharp,
         clean: settings.clean,

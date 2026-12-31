@@ -418,20 +418,24 @@ void main() {
   }
 
   /* Réseaux de neurones : suites de convolutions 3×3. Un canal est une composante de texture, 4 par texture. */
-  /** Double la taille : 16 canaux, 7 couches. La première s'ajoute à l'entrée de la dernière. */
-  const REDRAW = {
+  /** Réseau qui double la taille : width canaux, depth couches. La première s'ajoute à l'entrée de la dernière. */
+  const redrawing = (width, depth) => ({
     inputs: 1,
-    banks: 4,
-    layers: Array.from({ length: 7 }, (_, i) => ({ dilation: 1, relu: i > 0 && i < 5, skip: i === 6 })),
+    banks: width / 4,
+    layers: Array.from({ length: depth }, (_, i) => ({ dilation: 1, relu: i > 0 && i < depth - 2, skip: i === depth - 1 })),
     last: 1,
-  };
+  });
   const SHAPES = {
-    faithful: REDRAW,
-    cleaned: REDRAW,
-    filmed: REDRAW,
+    faithful: redrawing(16, 7),
+    faithful3: redrawing(32, 7),
+    cleaned: redrawing(16, 7),
+    cleaned3: redrawing(32, 7),
+    filmed: redrawing(16, 7),
+    filmed2: redrawing(16, 12),
+    filmed3: redrawing(32, 7),
     blend: { inputs: 3, banks: 4, layers: [1, 2, 4, 1].map((dilation, i) => ({ dilation, relu: i < 3 })), last: 2 },
   };
-  const PART = 2; // mesuré : le plus rapide
+  const PART = 2; // mesuré : 4 est cinq fois plus lent avec 32 canaux
   const networks = {};
   /** Une couche large est dessinée en plusieurs fois : ses poids doivent tenir dans le cache de la carte. */
   const split = (outputs) => Array.from({ length: Math.ceil(outputs / PART) }, (_, i) => Math.min(PART, outputs - i * PART));
@@ -496,7 +500,7 @@ void main() {
     const [width, height] = size;
     const { banks, layers } = SHAPES[name];
     const spill = layers.reduce((sum, { dilation }) => sum + dilation, 0);
-    const strip = Math.ceil(height / Math.ceil((width * height) / 6e5));
+    const strip = Math.ceil(height / Math.ceil(((width * height) / 36e5) * (banks + 2)));
     const room = [width, Math.min(height, strip + 2 * spill)];
     // Partagées par tous les réseaux : elles s'agrandissent au besoin, et chacun n'en occupe qu'un coin.
     const bank = (i) => split(banks).map((count, part) => {
@@ -592,10 +596,10 @@ void main() {
     },
     /**
      * Prépare l'image chargée, de taille from, à la taille to.
-     * ai : réseau de neurones, "drawn" (dessins) ou "filmed" ; memory : il s'aide des images précédentes ;
+     * ai : réseau de neurones, "drawn" (dessins) ou "filmed" ; power : sa taille, de 1 à 3 ; memory : il s'aide des images précédentes ;
      * clean : 0 à 1 ; motion : 0, 1 (suivre le mouvement) ou 2 (plus finement).
      */
-    prepare(from, to, { ai = null, memory = false, sharp = 0, clean = 0, motion = 0 }) {
+    prepare(from, to, { ai = null, power = 1, memory = false, sharp = 0, clean = 0, motion = 0 }) {
       if (++clock % 60 === 0) sweep();
       let image = { texture: input, size: from };
       const small = Math.max(to[0] / from[0], to[1] / from[1]);
@@ -613,7 +617,9 @@ void main() {
         const left = to[0] / image.size[0];
         if (ai && left > 1.15) {
           const size = image.size.map((n) => n * 2);
-          const name = ai === "filmed" ? "filmed" : clean && !i ? "cleaned" : "faithful";
+          // Doubler encore une image déjà refaite coûte quatre fois plus et change peu : le petit réseau suffit.
+          const grade = i || power < (ai === "filmed" ? 2 : 3) ? "" : power; // deux tailles pour les dessins, trois pour le filmé
+          const name = (ai === "filmed" ? "filmed" : clean && !i ? "cleaned" : "faithful") + grade;
           image = redraw(name, image.texture, image.size, surface(`double${i}`, size), remember && !i, recall);
         } else {
           // Une étape double au plus la taille : au-delà, EASU laisse des escaliers.

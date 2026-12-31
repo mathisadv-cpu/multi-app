@@ -1,37 +1,34 @@
 <div align="center">
 
-<img src="docs/logo.png" width="96" alt="Logo de Multi App">
+<img src="docs/logo.png" width="96" alt="Logo de Rust Multi App">
 
-# Multi App
+# Rust Multi App
 
 **YouTube, Netflix, Crunchyroll, Disney+, Prime Video, TikTok et Twitch dans une seule application, pour Windows (codée en Rust) et pour téléphone Android.**
 
 [**Télécharger pour Windows ou Android**](https://github.com/mathisadv-cpu/multi-app/releases/latest)
 
-<img src="docs/accueil-sombre.png" width="900" alt="Accueil de Multi App en thème sombre, avec un panneau coloré par service">
+<img src="docs/accueil-sombre.png" width="900" alt="Accueil de Rust Multi App en thème sombre, avec un panneau coloré par service">
 
 </div>
 
-## Nouveautés de la version 1.8 sur Windows
+## Nouveautés de la version 2.0
 
-Quatre options de plus pour l'image, dans **Réglages**. Elles sont coupées au départ.
-
-- **Détails sur plusieurs images** : l'upscaler réutilise les détails des images précédentes, remis en place selon le mouvement. L'image est plus stable et scintille moins, l'effet reste discret. Une légère traînée peut apparaître derrière les objets très rapides.
-- **IA selon la vidéo** : un réseau pour les dessins animés, un autre pour les vidéos filmées et compressées. L'app peut choisir toute seule, d'après le titre et les mots-clés de la vidéo.
-- **Images générées par IA** : un petit réseau choisit le bon mouvement pour chaque point de l'image. Il y a moins de défauts autour des objets rapides, mais la carte graphique travaille plus.
-- **Meilleure source** : à définition égale, YouTube envoie la version la moins compressée, ou le « 1080p Premium » avec l'abonnement.
+- **Un nouveau nom** : Multi App devient Rust Multi App, pour dire avec quoi l'app est faite. La mise à jour remplace l'ancienne en gardant connexions, réglages et raccourcis.
+- **IA pour vidéos filmées, refaite** : l'image est un peu plus nette, surtout les cheveux, les tissus et les décors. À activer avec **IA selon la vidéo**.
+- **Puissance de l'IA** : trois tailles au choix selon ta carte graphique, ou un choix automatique pour chaque vidéo.
 
 ## La version téléphone
 
 Les mêmes services dans une app Android, avec le vrai uBlock Origin.
 
-<img src="docs/telephone.png" width="820" alt="Multi App sur téléphone : accueil, Ma liste et réglages en thème clair">
+<img src="docs/telephone.png" width="820" alt="Rust Multi App sur téléphone : accueil, Ma liste et réglages en thème clair">
 
 - **Tous les services** de la version Windows, avec la recherche, Ma liste et le minuteur de veille.
 - **Bloqueur de publicités** : uBlock Origin, installé depuis le site de Mozilla au premier démarrage, plus le script pour Twitch.
 - **Qualité au choix** sur YouTube et Twitch, jusqu'à la plus haute disponible. Si le téléphone n'arrive pas à suivre sur YouTube, l'app descend d'un cran.
 - **Mini-lecteur** : quitte l'app pendant une vidéo en plein écran, elle continue dans un coin.
-- **Films et séries** : si l'app officielle de Netflix, Disney+ ou d'un autre service payant est installée, elle s'ouvre directement, car elle a une meilleure image. Sinon le site s'ouvre dans Multi App. Ce choix se change dans les réglages.
+- **Films et séries** : si l'app officielle de Netflix, Disney+ ou d'un autre service payant est installée, elle s'ouvre directement, car elle a une meilleure image. Sinon le site s'ouvre dans Rust Multi App. Ce choix se change dans les réglages.
 - **Thèmes** sombre, clair ou comme le téléphone, avec les huit couleurs.
 
 L'upscaler, les images générées et l'égaliseur restent réservés à Windows.
@@ -42,12 +39,17 @@ Sur Windows, l'app améliore les vidéos de YouTube, Twitch, TikTok, Arte et Fra
 
 - **Images générées (« frame gen »)** : une vidéo contient souvent 24, 30 ou 60 images par seconde. L'app suit le mouvement entre deux images et crée celles qui manquent, pour des mouvements beaucoup plus fluides. Au choix : 60, 120 ou 240 images/s, ou ×2 à ×8, dans la limite de ton écran. L'image peut se dégrader un peu autour des objets rapides, et elle arrive avec une image de retard sur le son.
 - **Upscaler par IA** : un petit réseau de neurones redessine les détails fins des vidéos plus petites que ton écran, jusqu'à ×8.
+- **Puissance de l'IA** : trois tailles de réseau selon ta carte graphique. En automatique, l'app prend pour chaque vidéo la plus grosse qui tient, en gardant de la marge.
+- **IA selon la vidéo** : un réseau pour les dessins animés, un autre pour les vidéos filmées et compressées. L'app peut choisir toute seule, d'après le titre et les mots-clés de la vidéo.
+- **Détails sur plusieurs images** : l'upscaler réutilise les détails des images précédentes, remis en place selon le mouvement. L'image est plus stable et scintille moins, l'effet reste discret. Une légère traînée peut apparaître derrière les objets très rapides.
+- **Images générées par IA** : un petit réseau choisit le bon mouvement pour chaque point de l'image. Il y a moins de défauts autour des objets rapides, mais la carte graphique travaille plus.
 - **Nettoyage** : efface les petits carrés, le bruit et les bandes des vidéos très compressées. Il peut adoucir les détails d'une vidéo déjà propre.
+- **Meilleure source** : à définition égale, YouTube envoie la version la moins compressée, ou le « 1080p Premium » avec l'abonnement.
 - **4K et 8K affinées** : garde plus de détails quand la vidéo est plus grande que ton écran.
 
 La carte est testée avant l'activation, et l'app réduit le travail toute seule si elle ne suit plus. Les services payants protègent leurs vidéos : ces options n'y agissent pas.
 
-<img src="docs/image.png" alt="Réglages de l'image : upscaler, méthode, IA selon la vidéo, détails sur plusieurs images, netteté, nettoyage, 4K et 8K affinées, images générées">
+<img src="docs/image.png" alt="Réglages de l'image : upscaler, méthode, puissance de l'IA, IA selon la vidéo, détails sur plusieurs images, netteté, nettoyage, 4K et 8K affinées, images générées">
 
 **Une vidéo en 360p, sans puis avec l'upscaler par IA**
 
@@ -92,7 +94,7 @@ Pour compiler l'app toi-même, suis le [guide de développement](docs/DEVELOPPEM
 
 ### Windows
 
-1. Télécharge le fichier `MultiApp_…_x64-setup.exe` depuis la [dernière version](https://github.com/mathisadv-cpu/multi-app/releases/latest).
+1. Télécharge le fichier `RustMultiApp_…_x64-setup.exe` depuis la [dernière version](https://github.com/mathisadv-cpu/multi-app/releases/latest).
 2. Lance-le. Il ne demande pas de droits administrateur.
 3. Ouvre un service et connecte-toi avec ton compte habituel.
 
@@ -102,9 +104,9 @@ Il faut Windows 10 ou 11 en 64 bits. L'app a été testée sur Windows 11.
 
 ### Android
 
-1. Sur ton téléphone, ouvre la [dernière version](https://github.com/mathisadv-cpu/multi-app/releases/latest) et télécharge `MultiApp_…_android.apk` (environ 95 Mo).
+1. Sur ton téléphone, ouvre la [dernière version](https://github.com/mathisadv-cpu/multi-app/releases/latest) et télécharge `RustMultiApp_…_android.apk` (environ 95 Mo).
 2. Ouvre le fichier. Android demande d'autoriser l'installation depuis ton navigateur : accepte pour cette fois.
-3. Lance Multi App en étant connecté à Internet : le bloqueur s'installe à ce moment-là.
+3. Lance Rust Multi App en étant connecté à Internet : le bloqueur s'installe à ce moment-là.
 
 Il faut Android 8 ou plus et un processeur 64 bits (ARM). L'app a été testée sur un téléphone simulé sous Android 16.
 
@@ -122,7 +124,7 @@ Il faut Android 8 ou plus et un processeur 64 bits (ARM). L'app a été testée 
 ## Bon à savoir
 
 - Les services payants demandent ton propre abonnement.
-- Tu te connectes directement sur le site de chaque service. Multi App ne lit pas et n'enregistre pas tes mots de passe.
+- Tu te connectes directement sur le site de chaque service. Rust Multi App ne lit pas et n'enregistre pas tes mots de passe.
 - La HD et la 4K des services payants dépendent de ton abonnement et de la protection HDCP de tes écrans. Les réglages indiquent si elle est active.
 - Sur Twitch, une publicité retirée peut laisser un court écran d'attente.
 
@@ -131,14 +133,14 @@ Il faut Android 8 ou plus et un processeur 64 bits (ARM). L'app a été testée 
 - [Rust](https://www.rust-lang.org), [Tauri 2](https://tauri.app) et Microsoft WebView2
 - [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home), licence GPLv3, non modifié
 - [FidelityFX Super Resolution 1.0](https://github.com/GPUOpen-Effects/FidelityFX-FSR) d'AMD, licence MIT, adapté en WebGL
-- [ArtCNN](https://github.com/Artoriuz/ArtCNN), réseau de neurones de João Chrisóstomo, licence MIT, adapté en WebGL. Les réseaux pour vidéos filmées et pour les images générées sont entraînés pour Multi App
+- [ArtCNN](https://github.com/Artoriuz/ArtCNN), réseau de neurones de João Chrisóstomo, licence MIT, adapté en WebGL. Les réseaux pour vidéos filmées et pour les images générées sont entraînés pour Rust Multi App
 - Films d'entraînement : *Tears of Steel* et *Spring*, © Blender Foundation, [CC BY](https://creativecommons.org/licenses/by/4.0/) ; *Sita Sings the Blues* de Nina Paley, CC0 ; séquences de test de Taurus Media Technik, sans restriction
 - [GeckoView](https://mozilla.github.io/geckoview/) de Mozilla, licence MPL 2.0, et [uBlock Origin](https://github.com/gorhill/uBlock), licence GPLv3, sur Android
 - [TwitchAdSolutions](https://github.com/pixeltris/TwitchAdSolutions), licence MIT
 
 ## Licence
 
-Le code de Multi App est sous [licence MIT](LICENSE). Les composants ci-dessus gardent leur propre licence, et les logos des services n'en font pas partie.
+Le code de Rust Multi App est sous [licence MIT](LICENSE). Les composants ci-dessus gardent leur propre licence, et les logos des services n'en font pas partie.
 
 ---
 

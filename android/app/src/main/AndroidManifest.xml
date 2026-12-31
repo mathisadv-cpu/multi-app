@@ -22,7 +22,7 @@
     <application
         android:allowBackup="false"
         android:icon="@mipmap/icon"
-        android:label="Multi App"
+        android:label="Rust Multi App"
         android:supportsRtl="false"
         android:enableOnBackInvokedCallback="false"
         android:theme="@style/App">

@@ -12,7 +12,7 @@ npm run build
 
 `npm run adblock` télécharge uBlock Origin Lite depuis son dépôt officiel et vérifie son empreinte. Sans clé de signature, `npm run build` crée un installateur normal, sans les fichiers de mise à jour automatique.
 
-Résultat : `src-tauri/target/release/bundle/nsis/Multi App_<version>_x64-setup.exe`
+Résultat : `src-tauri/target/release/bundle/nsis/Rust Multi App_<version>_x64-setup.exe`
 
 ## Créer l'APK Android
 
@@ -55,6 +55,8 @@ L'APK est signé avec `%USERPROFILE%\.tauri\multi-app-android.jks` et le mot de 
 - `src-tauri/src/sleep.rs` : veille des services masqués. `sound.rs` : son par service. `timer.rs` : minuteur.
 - Mémoire : `think` (`ui/upscaler.js`) fait passer chaque image par bandes dans les réseaux, et `sweep` rend les zones inutilisées. `upscale.js` ferme le moteur quand la page est masquée, `main.rs` ne l'injecte que si une option s'en sert, `sleep.rs` allège les services masqués.
 - `start_gpu` dans `src-tauri/src/main.rs` : accélération matérielle, coupée si le fichier `no-gpu` est dans le dossier de l'app. Lu au démarrage seulement.
+- Puissance de l'IA : `strongest` dans `upscale.js` prend, pour chaque vidéo, le plus gros réseau qui tient dans le temps mesuré par `testGpu` (`ui/app.js`).
+- `src-tauri/hooks.nsh` : l'app s'appelait « Multi App » jusqu'à la 1.9.0. Ces étapes de l'installateur reprennent l'ancien dossier, les raccourcis et le lancement avec Windows. L'identifiant, `multi-app.exe` et le dépôt gardent l'ancien nom : les changer couperait les connexions ou les mises à jour.
 - `src-tauri/src/shortcuts.rs` : raccourcis clavier.
 - `ui/` : interface.
 

@@ -71,7 +71,7 @@ final class Updater {
         DownloadManager downloads = context.getSystemService(DownloadManager.class);
         String type = "application/vnd.android.package-archive";
         long id = downloads.enqueue(new DownloadManager.Request(Uri.parse(update.url))
-            .setTitle("Multi App " + update.version)
+            .setTitle("Rust Multi App " + update.version)
             .setMimeType(type)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
             .setDestinationInExternalFilesDir(context, null, "multi-app-" + update.version + ".apk"));

@@ -616,7 +616,7 @@ public final class MainActivity extends Activity {
         for (int i = 2; i < options.length; i++) options[i] = new String[] {prefs.services().get(i - 2).id(), prefs.services().get(i - 2).name()};
         choice(start, "Ouvrir", null, options, "start", "home", null);
 
-        LinearLayout about = section(column, "Multi App " + BuildConfig.VERSION_NAME);
+        LinearLayout about = section(column, "Rust Multi App " + BuildConfig.VERSION_NAME);
         String blocker = engine.blockerVersion();
         about.addView(ui.label("Bloqueur : " + (blocker == null ? "pas installé" : "uBlock Origin " + blocker), 14, ui.muted, false));
         add(about, ui.button("Rechercher une mise à jour", false, () -> Updater.check(found -> {

@@ -102,7 +102,7 @@ enum Content {
 #[derive(Clone, Copy, PartialEq, Serialize, serde::Deserialize)]
 struct Upscale {
     factor: f64,
-    ai: f64,
+    ai: [f64; 3],
     content: Content,
     memory: bool,
     recall: f64,
@@ -118,7 +118,7 @@ impl Default for Upscale {
     fn default() -> Self {
         Self {
             factor: 1.0,
-            ai: 0.0,
+            ai: [0.0; 3],
             content: Content::Drawn,
             memory: false,
             recall: 1.0,
@@ -662,12 +662,12 @@ async fn set_sound(app: AppHandle, sound: Sound) -> Result {
 
 #[tauri::command]
 async fn set_upscale(app: AppHandle, upscale: Upscale) -> Result {
-    if [upscale.factor, upscale.ai, upscale.recall, upscale.sharp, upscale.clean, upscale.refine].iter().any(|n| !n.is_finite()) {
+    if [upscale.factor, upscale.recall, upscale.sharp, upscale.clean, upscale.refine].iter().chain(&upscale.ai).any(|n| !n.is_finite()) {
         return Err("réglage invalide".into());
     }
     let upscale = Upscale {
         factor: upscale.factor.clamp(1.0, 8.0),
-        ai: upscale.ai.max(0.0),
+        ai: upscale.ai.map(|n| n.max(0.0)),
         content: upscale.content,
         memory: upscale.memory,
         recall: upscale.recall.max(1.0),
@@ -865,5 +865,5 @@ fn main() {
             _ => {}
         })
         .run(context)
-        .expect("impossible de démarrer Multi App");
+        .expect("impossible de démarrer Rust Multi App");
 }
