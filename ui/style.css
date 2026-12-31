@@ -60,15 +60,15 @@ svg { width: 20px; height: 20px; fill: currentColor; display: block; }
 .titlebar svg, svg.line { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
-/* Arrière-plan : des formes peintes une fois, puis seulement déplacées */
+/* Arrière-plan : des halos peints une fois, en petit (paintHalos dans app.js), puis seulement étirés et déplacés */
 .backdrop { position: fixed; inset: 0; z-index: -2; overflow: hidden; }
-.backdrop i { position: absolute; width: 34vmax; height: 34vmax; opacity: var(--aura); background: radial-gradient(closest-side, var(--ray), transparent); transform: scale(3); }
-.backdrop i:nth-child(1) { --ray: oklch(.5 calc(.17 * var(--c)) var(--h)); left: -12vmax; top: -14vmax; animation: drift-a 26s ease-in-out infinite alternate; }
-.backdrop i:nth-child(2) { --ray: oklch(.46 calc(.15 * var(--c)) calc(var(--h) + 45)); right: -14vmax; top: 4vmax; animation: drift-b 34s ease-in-out infinite alternate; }
-.backdrop i:nth-child(3) { --ray: oklch(.44 calc(.15 * var(--c)) calc(var(--h) - 35)); left: 28vmax; bottom: -22vmax; animation: drift-c 30s ease-in-out infinite alternate; }
-[data-theme=light] .backdrop i:nth-child(1) { --ray: oklch(.82 calc(.1 * var(--c)) var(--h)); }
-[data-theme=light] .backdrop i:nth-child(2) { --ray: oklch(.86 calc(.09 * var(--c)) calc(var(--h) + 45)); }
-[data-theme=light] .backdrop i:nth-child(3) { --ray: oklch(.86 calc(.09 * var(--c)) calc(var(--h) - 35)); }
+.backdrop canvas { position: absolute; width: 34vmax; height: 34vmax; opacity: var(--aura); color: var(--ray); transform: scale(3); }
+.backdrop canvas:nth-child(1) { --ray: oklch(.5 calc(.17 * var(--c)) var(--h)); left: -12vmax; top: -14vmax; animation: drift-a 26s ease-in-out infinite alternate; }
+.backdrop canvas:nth-child(2) { --ray: oklch(.46 calc(.15 * var(--c)) calc(var(--h) + 45)); right: -14vmax; top: 4vmax; animation: drift-b 34s ease-in-out infinite alternate; }
+.backdrop canvas:nth-child(3) { --ray: oklch(.44 calc(.15 * var(--c)) calc(var(--h) - 35)); left: 28vmax; bottom: -22vmax; animation: drift-c 30s ease-in-out infinite alternate; }
+[data-theme=light] .backdrop canvas:nth-child(1) { --ray: oklch(.82 calc(.1 * var(--c)) var(--h)); }
+[data-theme=light] .backdrop canvas:nth-child(2) { --ray: oklch(.86 calc(.09 * var(--c)) calc(var(--h) + 45)); }
+[data-theme=light] .backdrop canvas:nth-child(3) { --ray: oklch(.86 calc(.09 * var(--c)) calc(var(--h) - 35)); }
 @keyframes drift-a { from { transform: translate(0, 0) scale(3); } to { transform: translate(26vmax, 12vmax) scale(2.5); } }
 @keyframes drift-b { from { transform: translate(0, 0) scale(2.6); } to { transform: translate(-24vmax, 14vmax) scale(3.2); } }
 @keyframes drift-c { from { transform: translate(0, 0) scale(3); } to { transform: translate(-18vmax, -12vmax) scale(2.4); } }
@@ -78,8 +78,8 @@ svg { width: 20px; height: 20px; fill: currentColor; display: block; }
 .backdrop b:last-child { background-size: 200px 200px; opacity: .3; animation-duration: 90s; animation-direction: reverse; }
 @keyframes fall { to { transform: translate(400px, 400px); } }
 .backdrop[data-scene=stars] b { display: block; }
-.backdrop[data-scene=stars] i { opacity: calc(var(--aura) * .4); animation: none; }
-.backdrop[data-scene=still] i { animation: none; }
+.backdrop[data-scene=stars] canvas { opacity: calc(var(--aura) * .4); animation: none; }
+.backdrop[data-scene=still] canvas { animation: none; }
 /* app.js fait avancer ces animations à 30 images par seconde */
 .backdrop * { animation-play-state: paused !important; }
 ::view-transition-group(root) { animation-duration: .35s; }
@@ -297,7 +297,7 @@ kbd { font: inherit; font-size: 12px; padding: 2px 7px; border-radius: 5px; back
 .news dt { width: auto; margin-top: 8px; font-weight: 600; }
 .news dd { margin: 2px 0 0; color: var(--muted); }
 .news p { margin: 12px 0 14px; }
-.news form { display: flex; justify-content: flex-end; gap: 10px; }
+.news form { display: flex; margin-top: 16px; justify-content: flex-end; gap: 10px; }
 .news form button { padding: 10px 18px; border-radius: 12px; font-weight: 600; background: var(--raised); color: var(--text); }
 .news form button:hover { background: var(--hover); }
 .news form .main { background: var(--tint); color: var(--tint-ink); }

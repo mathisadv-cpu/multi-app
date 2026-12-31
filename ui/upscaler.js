@@ -356,12 +356,16 @@ void main() {
     return sampler;
   });
   const surfaces = new Map();
+  let clock = 0; // images préparées
   /** Zone de travail réutilisée d'une image à l'autre, recréée si sa taille change. */
   function surface(name, size, format = gl.RGB10_A2, count = 1, levels = 1) {
     let s = surfaces.get(name);
-    if (s && s.size[0] === size[0] && s.size[1] === size[1]) return s;
+    if (s && s.size[0] === size[0] && s.size[1] === size[1]) {
+      s.used = clock;
+      return s;
+    }
     if (s) discard(name);
-    s = { size, frame: gl.createFramebuffer(), textures: [] };
+    s = { size, frame: gl.createFramebuffer(), textures: [], used: clock };
     gl.bindFramebuffer(gl.FRAMEBUFFER, s.frame);
     gl.activeTexture(gl.TEXTURE0);
     for (let i = 0; i < count; i++) {
@@ -383,12 +387,16 @@ void main() {
     gl.deleteFramebuffer(s.frame);
     surfaces.delete(name);
   }
-  /** Dessine avec un programme. Les textures sont passées par nom ; smooth : lues avec interpolation. */
-  function pass(code, target, textures, values = {}, smooth = false) {
+  /** Rend à la carte les zones qui ne servent plus : autre définition, option coupée… */
+  function sweep() {
+    for (const [name, s] of surfaces) if (clock - s.used > 30) discard(name);
+  }
+  /** Dessine avec un programme. Les textures sont passées par nom ; smooth : lues avec interpolation ; area : partie à dessiner (x, y, largeur, hauteur). */
+  function pass(code, target, textures, values = {}, smooth = false, area = [0, 0, ...target.size]) {
     const { p, uniforms } = program(code);
     gl.useProgram(p);
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.frame);
-    gl.viewport(0, 0, ...target.size);
+    gl.viewport(...area);
     if (uniforms.size) gl.uniform2f(uniforms.size.at, ...target.size);
     let unit = 0;
     for (const name in textures) {
@@ -410,15 +418,23 @@ void main() {
   }
 
   /* Réseaux de neurones : suites de convolutions 3×3. Un canal est une composante de texture, 4 par texture. */
-  const REDRAW = [0, 1, 1, 1, 1, 0, 0].map((relu) => ({ dilation: 1, relu }));
-  REDRAW[6].skip = true; // la première couche s'ajoute à l'entrée de la dernière
-  const SHAPES = {
-    faithful: { inputs: 1, layers: REDRAW, last: 1 },
-    cleaned: { inputs: 1, layers: REDRAW, last: 1 },
-    filmed: { inputs: 1, layers: REDRAW, last: 1 },
-    blend: { inputs: 3, layers: [1, 2, 4, 1].map((dilation, i) => ({ dilation, relu: i < 3 })), last: 2 },
+  /** Double la taille : 16 canaux, 7 couches. La première s'ajoute à l'entrée de la dernière. */
+  const REDRAW = {
+    inputs: 1,
+    banks: 4,
+    layers: Array.from({ length: 7 }, (_, i) => ({ dilation: 1, relu: i > 0 && i < 5, skip: i === 6 })),
+    last: 1,
   };
+  const SHAPES = {
+    faithful: REDRAW,
+    cleaned: REDRAW,
+    filmed: REDRAW,
+    blend: { inputs: 3, banks: 4, layers: [1, 2, 4, 1].map((dilation, i) => ({ dilation, relu: i < 3 })), last: 2 },
+  };
+  const PART = 2; // mesuré : le plus rapide
   const networks = {};
+  /** Une couche large est dessinée en plusieurs fois : ses poids doivent tenir dans le cache de la carte. */
+  const split = (outputs) => Array.from({ length: Math.ceil(outputs / PART) }, (_, i) => Math.min(PART, outputs - i * PART));
   function network(name) {
     if (networks[name]) return networks[name];
     const shape = SHAPES[name];
@@ -430,49 +446,84 @@ void main() {
     let used = 0;
     return (networks[name] = shape.layers.map(({ dilation, relu, skip }, layer) => {
       const gray = !layer && shape.inputs === 1; // l'image elle-même : seule sa luminance entre
-      const [inputs, outputs, width] = [layer ? 4 : shape.inputs, layer === shape.layers.length - 1 ? shape.last : 4, gray ? 1 : 4];
-      const stride = 1 + inputs * 9 * width; // en vec4 : un biais, puis les poids
+      const inputs = layer ? shape.banks : shape.inputs;
       const range = (n) => [...Array(n).keys()];
+      const parts = split(layer === shape.layers.length - 1 ? shape.last : shape.banks).map((outputs) => {
+      // Un vec4 de poids par point lu (image grise) ou une matrice 4×4 : bien plus rapide à compiler que 16 produits.
       const code = `#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
-layout(std140) uniform Weights { vec4 w[${outputs * stride}]; };
+uniform vec2 shift, edge; // décalage et limite de la bande à lire
+layout(std140) uniform Weights { ${gray ? "vec4" : "mat4"} w[${outputs * inputs * 9}]; vec4 bias[${outputs}]; };
 ${range(inputs).map((i) => `uniform sampler2D t${i}, s${i};`).join("\n")}
 ${range(outputs).map((o) => `layout(location = ${o}) out vec4 r${o};`).join("\n")}
 void main() {
-  ivec2 p = ivec2(gl_FragCoord.xy), last = textureSize(t0, 0) - 1, q;
-  vec4 v;
-  ${range(outputs).map((o) => `vec4 a${o} = w[${o * stride}];`).join(" ")}
+  ivec2 p = ivec2(gl_FragCoord.xy + shift), last = ivec2(edge), q;
+  ${gray ? "float" : "vec4"} v;
+  ${range(outputs).map((o) => `vec4 a${o} = bias[${o}];`).join(" ")}
   ${range(9).map((n) => `q = clamp(p + ivec2(${((n % 3) - 1) * dilation}, ${(Math.floor(n / 3) - 1) * dilation}), ivec2(0), last);
   ${range(inputs).map((i) => {
-    const read = gray ? "v.x = dot(texelFetch(t0, q, 0).rgb, vec3(.2126, .7152, .0722));" : `v = texelFetch(t${i}, q, 0)${skip ? ` + texelFetch(s${i}, q, 0)` : ""};`;
-    return read + range(outputs).map((o) => {
-      const at = o * stride + 1 + (i * 9 + n) * width;
-      return `a${o} += ${range(width).map((k) => `w[${at + k}] * v.${"xyzw"[k]}`).join(" + ")};`;
-    }).join(" ");
+    const read = gray ? "v = dot(texelFetch(t0, q, 0).rgb, vec3(.2126, .7152, .0722));" : `v = texelFetch(t${i}, q, 0)${skip ? ` + texelFetch(s${i}, q, 0)` : ""};`;
+    return read + range(outputs).map((o) => `a${o} += w[${(o * inputs + i) * 9 + n}] * v;`).join(" ");
   }).join("\n  ")}`).join("\n  ")}
   ${range(outputs).map((o) => `r${o} = ${relu ? `max(a${o}, 0.)` : `a${o}`};`).join(" ")}
 }`;
       const { p } = program(code);
       gl.uniformBlockBinding(p, 0, 0);
+      // Dans le fichier, chaque sortie a son biais puis ses poids ; la carte reçoit tous les poids, puis les biais.
+      const count = inputs * 9 * (gray ? 4 : 16);
+      const block = new Float32Array(outputs * (count + 4));
+      for (let o = 0; o < outputs; o++) {
+        block.set(weights.subarray(used, used + 4), outputs * count + o * 4);
+        block.set(weights.subarray(used + 4, used + 4 + count), o * count);
+        used += 4 + count;
+      }
       const buffer = gl.createBuffer();
       gl.bindBuffer(gl.UNIFORM_BUFFER, buffer);
-      gl.bufferData(gl.UNIFORM_BUFFER, weights.subarray(used, (used += outputs * stride * 4)), gl.STATIC_DRAW);
-      return { code, buffer, outputs, skip };
+      gl.bufferData(gl.UNIFORM_BUFFER, block, gl.STATIC_DRAW);
+      return { code, buffer };
+      });
+      return { parts, skip };
     }));
   }
-  /** Passe des textures dans un réseau. output : zone qui reçoit le résultat. */
+  /**
+   * Passe des textures dans un réseau. output : zone qui reçoit le résultat.
+   * L'image est traitée par bandes horizontales : les zones de travail, très lourdes, n'en contiennent qu'une.
+   * Les bandes débordent assez l'une sur l'autre pour que le résultat soit exactement le même.
+   */
   function think(name, textures, size, output) {
-    const bank = (i) => surface(`net${i} ${size}`, size, gl.RGBA16F, 4);
-    let from = textures;
-    // Deux zones servent à tour de rôle ; la première couche est gardée si la dernière en a besoin.
-    network(name).forEach(({ code, buffer, skip }, layer, all) => {
-      const inputs = Object.fromEntries(from.map((t, i) => [`t${i}`, t]));
-      if (skip) bank(0).textures.forEach((t, i) => (inputs[`s${i}`] = t));
-      gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, buffer);
-      from = pass(code, layer === all.length - 1 ? output : bank(layer ? 1 + (layer & 1) : 0), inputs).textures;
+    const [width, height] = size;
+    const { banks, layers } = SHAPES[name];
+    const spill = layers.reduce((sum, { dilation }) => sum + dilation, 0);
+    const strip = Math.ceil(height / Math.ceil((width * height) / 6e5));
+    const room = [width, Math.min(height, strip + 2 * spill)];
+    // Partagées par tous les réseaux : elles s'agrandissent au besoin, et chacun n'en occupe qu'un coin.
+    const bank = (i) => split(banks).map((count, part) => {
+      const zone = `net${i}.${part} ${count}`;
+      const old = surfaces.get(zone)?.size ?? room;
+      return surface(zone, room.map((n, axis) => Math.max(n, old[axis])), gl.RGBA16F, count);
     });
+    const read = (surfaces) => surfaces.flatMap((s) => s.textures);
+    for (let top = 0; top < height; top += strip) {
+      const start = Math.max(0, top - spill);
+      const rows = Math.min(height, top + strip + spill) - start;
+      let from = textures;
+      // Deux zones servent à tour de rôle ; la première couche est gardée si la dernière en a besoin.
+      network(name).forEach(({ parts, skip }, layer, all) => {
+        const inputs = Object.fromEntries(from.map((t, i) => [`t${i}`, t]));
+        if (skip) read(bank(0)).forEach((t, i) => (inputs[`s${i}`] = t));
+        const end = layer === all.length - 1;
+        const values = { shift: [0, layer ? (end ? -start : 0) : start], edge: [width - 1, (layer ? rows : height) - 1] };
+        const area = end ? [0, top, width, Math.min(strip, height - top)] : [0, 0, width, rows];
+        const targets = end ? [output] : bank(layer ? 1 + (layer & 1) : 0);
+        parts.forEach(({ code, buffer }, part) => {
+          gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, buffer);
+          pass(code, targets[part], inputs, values, false, area);
+        });
+        from = read(targets);
+      });
+    }
     return output;
   }
   /** Double la taille d'une image. memory : s'aider de l'image précédente ; back : mouvement vers elle, s'il est connu. */
@@ -518,7 +569,7 @@ void main() {
     let coarse;
     for (let i = from.length - 1; i >= finest; i--) {
       const { size } = from[i];
-      const raw = surface(`${name} ${i}`, size, gl.RGBA16F);
+      const raw = surface(`flow ${size}`, size, gl.RGBA16F); // relue aussitôt : la même sert à tous les suivis
       pass(FLOW, raw, { image: from[i].texture, other: to[i].texture, coarse: (coarse ?? from[i]).texture }, { start: !coarse, wide: coarse ? (i === finest ? fine * 4 : 1) : 2, fine: i === finest ? fine : 0.25 }, true);
       const mips = i === finest ? Math.floor(Math.log2(Math.max(...size))) + 1 : 1;
       coarse = pass(SETTLE, surface(`${name} net ${i} ${mips}`, size, gl.RGBA16F, 1, mips), { image: raw.texture });
@@ -545,6 +596,7 @@ void main() {
      * clean : 0 à 1 ; motion : 0, 1 (suivre le mouvement) ou 2 (plus finement).
      */
     prepare(from, to, { ai = null, memory = false, sharp = 0, clean = 0, motion = 0 }) {
+      if (++clock % 60 === 0) sweep();
       let image = { texture: input, size: from };
       const small = Math.max(to[0] / from[0], to[1] / from[1]);
       if (clean) image = pass(CLEAN, surface("clean", from), { image: input }, { strength: 0.01 + 0.035 * clean });
@@ -609,6 +661,11 @@ void main() {
       for (const name of [...surfaces.keys()]) discard(name);
       shown = previous = ahead = back = undefined;
       ready = seen = 0;
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, input);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      canvas.width = canvas.height = 1;
+      gl.flush(); // une page masquée n'enverrait pas ces ordres à la carte
     },
   };
 };

@@ -137,8 +137,22 @@ impl Upscale {
         serde_json::to_string(self).unwrap_or_default()
     }
 
+    /// Le moteur et ses réseaux de neurones, prêts à être injectés dans une page.
+    fn engine(&self) -> String {
+        let page = include_str!("upscale.js").replacen("= __UPSCALE__", &format!("= {}", self.json()), 1);
+        format!("(() => {{\n{}\n{}\n{page}\n}})();", include_str!("../../ui/networks.js"), include_str!("../../ui/upscaler.js"))
+    }
+
     fn apply(&self, webview: &tauri::Webview) {
         let _ = webview.eval(format!("window.__multiappUpscale?.({})", self.json()));
+    }
+
+    /// Page chargée sans le moteur, car les options étaient coupées : on l'ajoute au premier besoin.
+    fn install(&self, webview: &tauri::Webview) {
+        if *self != Self::default() {
+            let _ = webview.eval(format!("if (!window.__multiappUpscale) {}", self.engine()));
+        }
+        self.apply(webview);
     }
 }
 
@@ -278,7 +292,7 @@ fn create_service(app: &AppHandle, service: &'static Service, url: Url) -> Resul
                 state.sound.apply(&webview);
             }
             if service.upscale() {
-                state.upscale.apply(&webview);
+                state.upscale.install(&webview);
             }
         })
         .on_document_title_changed(move |webview, title| {
@@ -320,9 +334,9 @@ fn create_service(app: &AppHandle, service: &'static Service, url: Url) -> Resul
             include_str!("screen.js").replacen("= __DOMAINS__", &format!("= {domains}"), 1),
         );
     }
-    if service.upscale() {
-        let page = include_str!("upscale.js").replacen("= __UPSCALE__", &format!("= {}", options.upscale.json()), 1);
-        builder = builder.initialization_script(format!("(() => {{\n{}\n{}\n{page}\n}})();", include_str!("../../ui/networks.js"), include_str!("../../ui/upscaler.js")));
+    // Le moteur pèse lourd : une page n'en reçoit une copie que si une option s'en sert.
+    if service.upscale() && options.upscale != Upscale::default() {
+        builder = builder.initialization_script(options.upscale.engine());
     }
     if service.sound() {
         builder = builder.initialization_script(
@@ -415,6 +429,8 @@ fn do_open_page(app: &AppHandle, id: &str, page: Option<Url>) -> Result {
         layout(&handle);
         if let Some(webview) = handle.get_webview(service.id) {
             let _ = webview.show();
+            #[cfg(windows)]
+            sleep::lighten(&webview, false);
             let _ = webview.set_focus();
             mini::frame_player(&handle, service.id, handle.state::<Shell>().snapshot().mini);
         }
@@ -665,7 +681,7 @@ async fn set_upscale(app: AppHandle, upscale: Upscale) -> Result {
     app.state::<Shell>().state.lock().unwrap().upscale = upscale;
     for service in services::SERVICES.iter().filter(|s| s.upscale()) {
         if let Some(webview) = app.get_webview(service.id) {
-            upscale.apply(&webview);
+            upscale.install(&webview);
         }
     }
     Ok(())

@@ -37,6 +37,28 @@ if (!window.__multiappUpscale) {
     console.warn("upscaler arrêté :", reason);
     failed = true;
     release();
+    dismiss();
+  }
+  /** Rend toute la mémoire de la carte. Vider les zones ne suffit pas : Windows en garde une partie tant que le moteur existe. */
+  function dismiss() {
+    hide();
+    const old = upscaler;
+    canvas?.remove();
+    canvas = upscaler = null;
+    old?.gl.getExtension("WEBGL_lose_context")?.loseContext();
+  }
+  function launch() {
+    if (upscaler) return true;
+    const mine = (canvas = document.createElement("canvas"));
+    canvas.style.cssText = "position:absolute;display:none;margin:0;padding:0;border:0;max-width:none;max-height:none;pointer-events:none;background:none";
+    canvas.addEventListener("webglcontextlost", () => mine === canvas && giveUp("carte graphique réinitialisée"));
+    try {
+      upscaler = createUpscaler(canvas);
+      if (!upscaler) giveUp("WebGL 2 absent");
+    } catch (error) {
+      giveUp(error);
+    }
+    return !failed;
   }
   function release() {
     if (video) {
@@ -47,7 +69,6 @@ if (!window.__multiappUpscale) {
     ticking = null;
     video = null;
     hide();
-    upscaler?.trim();
   }
 
   // Vraie taille à l'écran, en pixels physiques (devicePixelRatio peut être simulé, voir screen.js).
@@ -93,7 +114,7 @@ if (!window.__multiappUpscale) {
   const kind = () => (settings.content === "auto" ? guess : settings.content);
 
   function render(fresh) {
-    if (!video || !pixels) return;
+    if (!video || !pixels || !upscaler) return;
     const from = [video.videoWidth, video.videoHeight];
     const fit = Math.min(pixels[0] / from[0], pixels[1] / from[1]);
     const scale = scaleFor(from, fit);
@@ -180,7 +201,7 @@ if (!window.__multiappUpscale) {
       picture.close();
     }
     // Un saut dans la vidéo : les deux images n'ont plus rien à voir.
-    if (step <= 0 || step > 0.25) upscaler.reset();
+    if (step <= 0 || step > 0.25) upscaler?.reset();
     // Un écart isolé est une image sautée ; répété, c'est que la vidéo a changé de cadence.
     else if (!gap || Math.abs(step / gap - 1) < 0.4 || ++odd > 3) {
       gap = gap && !odd ? gap + (step - gap) * 0.1 : step;
@@ -203,17 +224,7 @@ if (!window.__multiappUpscale) {
     if (next.mediaKeys || next.offsetWidth < 240) return;
     // Un aperçu au survol ne prend pas la place de la vidéo regardée.
     if (video?.isConnected && !video.paused && area(video) >= area(next)) return;
-    try {
-      if (!canvas) {
-        canvas = document.createElement("canvas");
-        canvas.style.cssText = "position:absolute;display:none;margin:0;padding:0;border:0;max-width:none;max-height:none;pointer-events:none;background:none";
-        canvas.addEventListener("webglcontextlost", () => giveUp("carte graphique réinitialisée"));
-        upscaler = createUpscaler(canvas);
-        if (!upscaler) return giveUp("WebGL 2 absent");
-      }
-    } catch (error) {
-      return giveUp(error);
-    }
+    if (document.visibilityState !== "visible" || !launch()) return;
     release();
     video = next;
     pixels = last = null;
@@ -224,11 +235,20 @@ if (!window.__multiappUpscale) {
   }
 
   for (const event of ["playing", "timeupdate"]) document.addEventListener(event, ({ target }) => follow(target), true);
+  // Page masquée ou fenêtre réduite : rien à dessiner, la mémoire de la carte est rendue.
+  document.addEventListener("visibilitychange", () => {
+    if (!video) return;
+    if (document.visibilityState === "visible") return launch() && render(true);
+    dismiss();
+  });
   document.addEventListener("pause", ({ target }) => target === video && render(true), true);
   window.__multiappUpscale = (next) => {
     settings = next;
     relief = 0;
-    if (!active()) return release();
+    if (!active()) {
+      release();
+      return dismiss();
+    }
     render(true);
     // La plus grande vidéo prête, même en pause : l'effet se voit tout de suite.
     const ready = [...document.querySelectorAll("video")].filter((v) => v.readyState >= 2);

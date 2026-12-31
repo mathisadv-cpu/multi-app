@@ -69,6 +69,7 @@ La carte est testée avant l'activation, et l'app réduit le travail toute seule
 - **Bloqueur de publicités intégré** : il se coupe en un clic dans les réglages.
 - **Des thèmes de couleurs** : Violet, Océan, Lagon, Émeraude, Soleil, Braise, Rose et Minuit, en clair, en sombre ou comme Windows.
 - **Un accueil vivant** : aurore ou étoiles en arrière-plan, qui s'arrêtent dès qu'un service s'ouvre.
+- **Mémoire ménagée** : les améliorations d'image travaillent par petites bandes, et un service masqué rend la mémoire dont il n'a plus besoin.
 - **Accélération matérielle au choix** : coupée, le processeur et la RAM remplacent la carte graphique dans toute l'app. Utile si sa mémoire est déjà prise.
 - **Son à régler** : graves, voix, aigus et volume équilibré, avec des rendus tout prêts (Cinéma, Musique, Voix claires, Basses profondes, Nuit). Sur YouTube, Twitch, Arte et France TV.
 - **Mises à jour depuis l'app** : quand une nouvelle version sort, un bouton l'installe.

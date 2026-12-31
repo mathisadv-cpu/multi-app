@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, Webview};
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, TrySuspendCompletedHandler};
 use windows::core::{Interface, BOOL};
 
@@ -18,6 +18,10 @@ pub fn schedule(app: &AppHandle, id: &str, departure: u64) {
         std::thread::sleep(DELAY);
         let state = app.state::<Shell>().snapshot();
         let still_hidden = state.active.as_deref() != Some(&id) && state.departures.get(&id) == Some(&departure);
+        // Même sans mise en veille, une page masquée rend la mémoire dont elle peut se passer.
+        if let Some(webview) = app.get_webview(&id).filter(|_| still_hidden) {
+            lighten(&webview, true);
+        }
         // Sans pause automatique, l'utilisateur veut peut-être garder le son en fond.
         if !still_hidden || !state.sleep || !state.pause_on_switch {
             return;
@@ -28,6 +32,26 @@ pub fn schedule(app: &AppHandle, id: &str, departure: u64) {
                     eprintln!("mise en veille impossible : {e}");
                 }
             });
+        }
+    });
+}
+
+/// Demande au moteur de garder le moins possible en mémoire (caches, images décodées), sans rien arrêter.
+pub fn lighten(webview: &Webview, light: bool) {
+    let level = if light { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL };
+    let _ = webview.with_webview(move |platform| {
+        let set = || unsafe {
+            let controller = platform.controller();
+            let mut visible = BOOL(0);
+            controller.IsVisible(&mut visible)?;
+            // Rouverte entre-temps : elle a de nouveau besoin de toute sa mémoire.
+            if light && visible.as_bool() {
+                return Ok(());
+            }
+            controller.CoreWebView2()?.cast::<ICoreWebView2_19>()?.SetMemoryUsageTargetLevel(level)
+        };
+        if let Err(e) = set() {
+            eprintln!("mémoire non allégée : {e}");
         }
     });
 }

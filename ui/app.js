@@ -383,6 +383,7 @@ async function checkProtection() {
 }
 async function applyTheme() {
   paintTheme(prefs.theme, prefs.color);
+  paintHalos();
   // Couleur du fond en RVB, pour la fenêtre et les pages en cours d'ouverture.
   const pixel = new OffscreenCanvas(1, 1).getContext("2d");
   pixel.fillStyle = getComputedStyle(document.body).backgroundColor;
@@ -405,6 +406,19 @@ for (const name of ["theme", "color"]) {
       savePrefs();
       fadeTheme();
     };
+  }
+}
+// En CSS, chaque halo serait dessiné à sa taille finale : 200 Mo de mémoire graphique pour trois taches floues.
+function paintHalos() {
+  for (const halo of $("backdrop").querySelectorAll("canvas")) {
+    const paper = halo.getContext("2d");
+    const { color } = getComputedStyle(halo);
+    const light = paper.createRadialGradient(128, 128, 0, 128, 128, 128);
+    light.addColorStop(0, color);
+    light.addColorStop(1, `oklch(from ${color} l c h / 0)`);
+    paper.clearRect(0, 0, 256, 256);
+    paper.fillStyle = light;
+    paper.fillRect(0, 0, 256, 256);
   }
 }
 // Sans carte graphique, le fond animé occuperait un cœur entier du processeur.
@@ -468,7 +482,10 @@ $("gpu-apply").onclick = () => run("restart");
 
 /* Image : la carte graphique est testée avant toute activation */
 let gpuTest;
+const addScript = (src) => new Promise((resolve, reject) => document.head.append(Object.assign(document.createElement("script"), { src, onload: resolve, onerror: reject })));
 async function testGpu() {
+  // Chargés ici seulement : sans ces options, ils ne prennent pas de mémoire.
+  await Promise.all(["networks.js", "upscaler.js"].map(addScript));
   const canvas = new OffscreenCanvas(1, 1);
   const upscaler = createUpscaler(canvas);
   if (!upscaler) return null;
@@ -497,7 +514,7 @@ async function testGpu() {
   const time = async (options) => {
     work(3, options); // la carte prépare ses programmes et monte en fréquence
     await new Promise((done) => setTimeout(done, 30));
-    return work(15, options);
+    return Math.min(work(8, options), work(8, options)); // un autre programme peut fausser une mesure
   };
   const base = await time({});
   const result = { base, ai: await time({ ai: "drawn" }), memory: await time({ ai: "drawn", memory: true }), motion: (await time({ motion: 2 })) - base };
@@ -562,7 +579,7 @@ for (const id of ["upscale", "method", "sharp", "clean", "smooth", "shrink", "co
 }
 
 /* Nouveautés : montrées une fois après une mise à jour, avant d'ouvrir le moindre service */
-const NEWS = 19;
+const NEWS = 20;
 function showNews() {
   const known = prefs.news;
   prefs.news = NEWS;

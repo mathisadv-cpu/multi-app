@@ -6,8 +6,6 @@
   <title>Multi App</title>
   <script src="theme.js"></script>
   <link rel="stylesheet" href="style.css">
-  <script src="networks.js" defer></script>
-  <script src="upscaler.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -44,7 +42,7 @@
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/></symbol>
   </svg>
 
-  <div class="backdrop" id="backdrop" aria-hidden="true"><i></i><i></i><i></i><b></b><b></b></div>
+  <div class="backdrop" id="backdrop" aria-hidden="true"><canvas width="256" height="256"></canvas><canvas width="256" height="256"></canvas><canvas width="256" height="256"></canvas><b></b><b></b></div>
 
   <header class="titlebar" data-tauri-drag-region>
     <div class="nav" id="nav" hidden>
@@ -291,23 +289,16 @@
   <p class="toast" id="toast" role="alert" hidden></p>
 
   <dialog class="news" id="news" aria-labelledby="news-title">
-    <h2 id="news-title">Nouveautés de la version 1.8.1</h2>
+    <h2 id="news-title">Nouveautés de la version 1.9.0</h2>
+    <p>L'app demande moins de mémoire, avec la même image et sans rien retirer. Tu n'as rien à régler.</p>
     <dl>
-      <dt>Accélération matérielle</dt>
-      <dd>Tu peux la couper dans Réglages, partie Lecture, pour tous les services d'un coup. Utile si ta carte graphique manque de mémoire.</dd>
+      <dt>Améliorations d'image plus légères</dt>
+      <dd>L'upscaler et les images générées par IA travaillent par petites bandes. Quand tu changes de définition ou coupes une option, la mémoire de la carte graphique est rendue.</dd>
+      <dt>Services masqués</dt>
+      <dd>Un service que tu quittes rend tout de suite la mémoire de ses améliorations d'image, et les retrouve quand tu y reviens.</dd>
+      <dt>Accueil</dt>
+      <dd>Le fond animé garde le même aspect et prend moins de place dans la carte graphique.</dd>
     </dl>
-    <p>Et depuis la version 1.8, quatre options pour l'image, désactivées au départ :</p>
-    <dl>
-      <dt>Détails sur plusieurs images</dt>
-      <dd>L'upscaler réutilise les détails des images précédentes : l'image est plus stable et scintille moins. Une légère traînée peut apparaître derrière les objets très rapides.</dd>
-      <dt>IA selon la vidéo</dt>
-      <dd>Un nouveau réseau, entraîné sur des vidéos filmées et compressées, complète celui des dessins animés. L'app peut choisir toute seule, d'après le titre.</dd>
-      <dt>Images générées par IA</dt>
-      <dd>Un réseau choisit le bon mouvement pour chaque point de l'image : moins de défauts autour des objets rapides. Ta carte graphique travaille plus.</dd>
-      <dt>Meilleure source</dt>
-      <dd>À définition égale, YouTube envoie la version la moins compressée, ou le « 1080p Premium » si tu as l'abonnement.</dd>
-    </dl>
-    <p>Les deux premières demandent l'upscaler. Rien ne change sur les services payants, qui protègent leurs vidéos.</p>
     <form method="dialog"><button value="settings">Ouvrir les réglages</button><button class="main" value="close" autofocus>Fermer</button></form>
   </dialog>
 </body>
