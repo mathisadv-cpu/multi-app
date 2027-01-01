@@ -496,11 +496,12 @@ void main() {
    * L'image est traitée par bandes horizontales : les zones de travail, très lourdes, n'en contiennent qu'une.
    * Les bandes débordent assez l'une sur l'autre pour que le résultat soit exactement le même.
    */
+  let budget = 36e5; // points traités d'un coup : moins, c'est moins de mémoire, pour exactement la même image
   function think(name, textures, size, output) {
     const [width, height] = size;
     const { banks, layers } = SHAPES[name];
     const spill = layers.reduce((sum, { dilation }) => sum + dilation, 0);
-    const strip = Math.ceil(height / Math.ceil(((width * height) / 36e5) * (banks + 2)));
+    const strip = Math.ceil(height / Math.ceil(((width * height) / budget) * (banks + 2)));
     const room = [width, Math.min(height, strip + 2 * spill)];
     // Partagées par tous les réseaux : elles s'agrandissent au besoin, et chacun n'en occupe qu'un coin.
     const bank = (i) => split(banks).map((count, part) => {
@@ -597,9 +598,12 @@ void main() {
     /**
      * Prépare l'image chargée, de taille from, à la taille to.
      * ai : réseau de neurones, "drawn" (dessins) ou "filmed" ; power : sa taille, de 1 à 3 ; memory : il s'aide des images précédentes ;
-     * clean : 0 à 1 ; motion : 0, 1 (suivre le mouvement) ou 2 (plus finement).
+     * compact : moins de mémoire, un peu plus de calcul ; clean : 0 à 1 ; motion : 0, 1 (suivre le mouvement) ou 2 (plus finement).
      */
-    prepare(from, to, { ai = null, power = 1, memory = false, sharp = 0, clean = 0, motion = 0 }) {
+    prepare(from, to, { ai = null, power = 1, memory = false, sharp = 0, clean = 0, motion = 0, compact = false }) {
+      const share = compact ? 9e5 : 36e5;
+      if (share !== budget) for (const name of [...surfaces.keys()]) if (name.startsWith("net")) discard(name);
+      budget = share;
       if (++clock % 60 === 0) sweep();
       let image = { texture: input, size: from };
       const small = Math.max(to[0] / from[0], to[1] / from[1]);

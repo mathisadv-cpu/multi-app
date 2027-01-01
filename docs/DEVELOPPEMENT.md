@@ -57,6 +57,8 @@ L'APK est signé avec `%USERPROFILE%\.tauri\multi-app-android.jks` et le mot de 
 - `start_gpu` dans `src-tauri/src/main.rs` : accélération matérielle, coupée si le fichier `no-gpu` est dans le dossier de l'app. Lu au démarrage seulement.
 - Puissance de l'IA : `strongest` dans `upscale.js` prend, pour chaque vidéo, le plus gros réseau qui tient dans le temps mesuré par `testGpu` (`ui/app.js`).
 - `src-tauri/hooks.nsh` : l'app s'appelait « Multi App » jusqu'à la 1.9.0. Ces étapes de l'installateur reprennent l'ancien dossier, les raccourcis et le lancement avec Windows. L'identifiant, `multi-app.exe` et le dépôt gardent l'ancien nom : les changer couperait les connexions ou les mises à jour.
+- Amis et salon : `src-tauri/src/link.rs` transporte les messages entre les apps (bibliothèque iroh, identité dans le fichier `identity` du dossier de l'app). `ui/room.js` gère les amis, le salon, la discussion, le vocal (WebRTC) et la synchronisation. `src-tauri/src/player.js`, dans chaque page, dit où en est la vidéo et la cale ; `player.rs` fait le lien.
+- Économie d'énergie : `close_idle` (`main.rs`) et `IDLE` (`sleep.rs`) ferment les services masqués, `applyUpscale` (`ui/app.js`) allège l'IA, `compact` (`ui/upscaler.js`) réduit les bandes de calcul.
 - `src-tauri/src/shortcuts.rs` : raccourcis clavier.
 - `ui/` : interface.
 

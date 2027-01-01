@@ -9,7 +9,9 @@ mod shortcuts;
 mod sleep;
 #[cfg(windows)]
 mod sound;
+mod link;
 mod mini;
+mod player;
 mod timer;
 #[cfg(windows)]
 mod theme;
@@ -17,6 +19,7 @@ mod theme;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
+use player::Panel;
 use serde::Serialize;
 use services::{NewWindow, Service};
 use tauri::{
@@ -33,6 +36,8 @@ use tauri_plugin_window_state::StateFlags;
 const RAIL: f64 = 76.0;
 const TITLEBAR: f64 = 44.0;
 const INSET: f64 = 8.0;
+/// Volet du salon.
+const PANEL: f64 = 330.0;
 
 const PAUSE_JS: &str = "(function walk(root){root.querySelectorAll('*').forEach(e=>{\
 if(e instanceof HTMLMediaElement)e.pause();if(e.shadowRoot)walk(e.shadowRoot)})})(document)";
@@ -112,6 +117,7 @@ struct Upscale {
     fps: u32,
     times: u32,
     refine: f64,
+    compact: bool,
 }
 
 impl Default for Upscale {
@@ -128,6 +134,7 @@ impl Default for Upscale {
             fps: 0,
             times: 0,
             refine: 0.0,
+            compact: false,
         }
     }
 }
@@ -180,6 +187,12 @@ struct Snapshot {
     theme: String,
     #[serde(skip)]
     sleep: bool,
+    /// Économie d'énergie : ferme les services restés masqués (voir sleep.rs).
+    #[serde(skip)]
+    saver: bool,
+    /// Où reprendre un service fermé par l'économie d'énergie.
+    #[serde(skip)]
+    resume: BTreeMap<String, Url>,
     #[serde(skip)]
     on_top: bool,
     /// Services affichés, dans l'ordre choisi : Ctrl+1 ouvre le premier.
@@ -188,6 +201,7 @@ struct Snapshot {
     #[serde(skip)]
     pages: BTreeMap<String, PageOptions>,
     mini: bool,
+    panel: Panel,
     /// Fin du minuteur de veille, en millisecondes depuis 1970.
     timer_end: Option<u64>,
     /// Nombre de fois où chaque service a été quitté : annule les mises en veille périmées.
@@ -235,17 +249,22 @@ fn main_window(app: &AppHandle) -> Result<Window> {
 /// Zone occupée par un service : toute la fenêtre en plein écran, sinon le cadre.
 fn service_bounds(window: &Window) -> Result<Rect> {
     let size = window.inner_size().map_err(err)?;
-    if window.is_fullscreen().map_err(err)? {
-        return Ok(Rect { position: PhysicalPosition::new(0, 0).into(), size: size.into() });
-    }
     let scale = window.scale_factor().map_err(err)?;
-    let (left, top, inset) = if window.state::<Shell>().snapshot().mini {
-        (mini::BORDER, mini::BAR, mini::BORDER)
+    let Snapshot { mini, panel, .. } = window.state::<Shell>().snapshot();
+    let (left, top, mut right, bottom) = if window.is_fullscreen().map_err(err)? {
+        (0.0, 0.0, 0.0, 0.0)
+    } else if mini {
+        (mini::BORDER, mini::BAR, mini::BORDER, mini::BORDER)
     } else {
-        (RAIL, TITLEBAR, if window.is_maximized().map_err(err)? { 0.0 } else { INSET })
+        let inset = if window.is_maximized().map_err(err)? { 0.0 } else { INSET };
+        (RAIL, TITLEBAR, inset, inset)
     };
+    let full = top == 0.0;
+    if !mini && (panel == Panel::Pinned || (panel == Panel::Open && !full)) {
+        right = PANEL;
+    }
     let origin: PhysicalPosition<i32> = LogicalPosition::new(left, top).to_physical(scale);
-    let margin: PhysicalSize<u32> = LogicalSize::new(left + inset, top + inset).to_physical(scale);
+    let margin: PhysicalSize<u32> = LogicalSize::new(left + right, top + bottom).to_physical(scale);
     let size = PhysicalSize::new(
         size.width.saturating_sub(margin.width).max(1),
         size.height.saturating_sub(margin.height).max(1),
@@ -273,6 +292,7 @@ fn create_service(app: &AppHandle, service: &'static Service, url: Url) -> Resul
         // Doit être identique sur toutes les webviews, qui partagent le même profil.
         .browser_extensions_enabled(true)
         .initialization_script(include_str!("twitch-mute.js"))
+        .initialization_script_for_all_frames(player::SCRIPT)
         .on_page_load(move |webview, payload| {
             let loading = matches!(payload.event(), PageLoadEvent::Started);
             update(webview.app_handle(), |s| {
@@ -413,7 +433,8 @@ fn do_open_page(app: &AppHandle, id: &str, page: Option<Url>) -> Result {
         (Some(webview), Some(page)) => webview.navigate(page).map_err(err)?,
         (Some(_), None) => {}
         (None, page) => {
-            let url = page.map_or_else(|| Url::parse(service.url).map_err(err), Ok)?;
+            let resume = shell.state.lock().unwrap().resume.remove(service.id);
+            let url = page.or(resume).map_or_else(|| Url::parse(service.url).map_err(err), Ok)?;
             if let Err(e) = create_service(app, service, url) {
                 update(app, |s| {
                     s.active = previous;
@@ -474,6 +495,31 @@ fn do_close(app: &AppHandle, id: &str) -> Result {
         s.open.remove(service.id);
     });
     Ok(())
+}
+
+/// Ferme un service resté masqué, en retenant sa page. Renvoie faux s'il faut réessayer plus tard.
+fn close_idle(app: &AppHandle, id: &str, departure: u64) -> bool {
+    let Some(service) = services::find(id) else { return true };
+    let shell = app.state::<Shell>();
+    let _guard = shell.switching.lock().unwrap();
+    let state = shell.snapshot();
+    let Some(webview) = app.get_webview(id) else { return true };
+    // Revenu à l'écran entre-temps : le prochain départ lancera un nouveau décompte.
+    if state.active.as_deref() == Some(id) || state.departures.get(id) != Some(&departure) {
+        return true;
+    }
+    if !state.saver || state.open.get(id).is_some_and(|tab| tab.audible) {
+        return false;
+    }
+    let page = webview.url().ok().and_then(|url| services::own_page(service, url.as_str()));
+    if webview.close().is_err() {
+        return false;
+    }
+    update(app, |s| {
+        s.open.remove(id);
+        s.resume.extend(page.map(|page| (id.to_owned(), page)));
+    });
+    true
 }
 
 fn do_fullscreen(app: &AppHandle) -> Result {
@@ -581,6 +627,11 @@ fn set_sleep(shell: State<'_, Shell>, enabled: bool) {
 }
 
 #[tauri::command]
+fn set_saver(shell: State<'_, Shell>, enabled: bool) {
+    shell.state.lock().unwrap().saver = enabled;
+}
+
+#[tauri::command]
 fn set_pause_on_switch(shell: State<'_, Shell>, enabled: bool) {
     shell.state.lock().unwrap().pause_on_switch = enabled;
 }
@@ -677,6 +728,7 @@ async fn set_upscale(app: AppHandle, upscale: Upscale) -> Result {
         fps: upscale.fps.min(240),
         times: upscale.times.min(8),
         refine: upscale.refine.max(0.0),
+        compact: upscale.compact,
     };
     app.state::<Shell>().state.lock().unwrap().upscale = upscale;
     for service in services::SERVICES.iter().filter(|s| s.upscale()) {
@@ -804,6 +856,7 @@ fn main() {
                 .build(),
         )
         .manage(Shell::default())
+        .manage(link::Link::default())
         .manage(GpuActive(gpu))
         .invoke_handler(tauri::generate_handler![
             get_state,
@@ -814,6 +867,14 @@ fn main() {
             toggle_fullscreen,
             set_pause_on_switch,
             set_sleep,
+            player::set_panel,
+            player::player_state,
+            player::player_apply,
+            link::link_start,
+            link::link_friends,
+            link::link_connect,
+            link::link_send,
+            set_saver,
             search_service,
             open_page,
             current_page,

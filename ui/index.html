@@ -7,6 +7,7 @@
   <script src="theme.js"></script>
   <link rel="stylesheet" href="style.css">
   <script src="app.js" defer></script>
+  <script src="room.js" defer></script>
 </head>
 <body>
   <svg hidden>
@@ -34,6 +35,9 @@
     <symbol id="i-muted" viewBox="0 0 24 24"><path d="M4.500 9.500h3.200L12 6v12l-4.300-3.500H4.500zM15.500 9.800l4.500 4.500M20 9.800l-4.500 4.500"/></symbol>
     <symbol id="i-mini" viewBox="0 0 24 24"><rect x="4" y="5.500" width="16" height="13" rx="2"/><rect x="11.500" y="11.500" width="6" height="4.500" rx=".8" fill="currentColor"/></symbol>
     <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19 14.200A7.500 7.500 0 0 1 9.800 5 7.500 7.500 0 1 0 19 14.200z"/></symbol>
+    <symbol id="i-friends" viewBox="0 0 24 24"><circle cx="9" cy="8.500" r="3.300"/><path d="M3.500 19c.4-3.300 2.600-5 5.500-5s5.100 1.700 5.500 5M15.500 5.600a3.300 3.300 0 0 1 0 5.800M17 14.300c2 .6 3.200 2.200 3.500 4.700"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9.300" y="3.500" width="5.400" height="10.500" rx="2.700"/><path d="M5.800 11.500a6.200 6.200 0 0 0 12.400 0M12 17.700v3"/></symbol>
+    <symbol id="i-smile" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M8.700 14c.8 1.300 1.900 2 3.300 2s2.500-.7 3.300-2M9.300 9.700v.3M14.700 9.700v.3"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="5.800"/><path d="m15.500 15.500 4 4"/></symbol>
     <symbol id="i-up" viewBox="0 0 24 24"><path d="m6.500 14.500 5.500-5.500 5.500 5.500"/></symbol>
     <symbol id="i-down" viewBox="0 0 24 24"><path d="m6.500 9.500 5.500 5.500 5.500-5.500"/></symbol>
@@ -54,6 +58,7 @@
     </div>
     <p class="title" id="title" data-tauri-drag-region>Rust Multi App</p>
     <div class="window-controls">
+      <button id="friends" title="Regarder avec tes amis" aria-pressed="false"><svg><use href="#i-friends"/></svg><span class="badge" id="friends-badge" hidden></span></button>
       <label class="timer" id="timer-box" title="Minuteur de veille">
         <svg><use href="#i-moon"/></svg><span id="timer-left"></span>
         <select id="timer" aria-label="Minuteur de veille">
@@ -167,6 +172,10 @@
           <label class="option" for="sleep">
             <span><strong>Veille des services en arrière-plan</strong><small>Libère le processeur et la mémoire. Marche avec la pause automatique.</small></span>
             <input type="checkbox" id="sleep" role="switch">
+          </label>
+          <label class="option" for="saver">
+            <span><strong>Économie d'énergie</strong><small>Ferme les services masqués depuis 10 minutes et les rouvre à la même page, passe l'IA en légère, coupe les images générées et les détails sur plusieurs images, et calcule avec moins de mémoire. Un service qu'on entend encore n'est jamais fermé.</small></span>
+            <input type="checkbox" id="saver" role="switch">
           </label>
           <label class="option" for="gpu">
             <span><strong>Accélération matérielle</strong><small>À couper pour libérer la mémoire de ta carte graphique : le processeur et la RAM font alors le travail, pour l'app et tous les services. Les vidéos 4K risquent de saccader. Le fond animé et les améliorations d'image s'arrêtent.</small></span>
@@ -290,16 +299,64 @@
     <section class="splash" id="splash" hidden aria-live="polite"></section>
   </main>
 
+  <aside class="room" id="room" aria-labelledby="room-title" hidden>
+    <header>
+      <h2 id="room-title"></h2>
+      <button class="icon" id="room-close" title="Masquer le volet" aria-label="Masquer le volet"><svg><use href="#i-close"/></svg></button>
+    </header>
+    <form id="who">
+      <p>Regardez la même chose en même temps, chacun chez soi, avec discussion et vocal.</p>
+      <label for="nickname">Ton pseudo</label>
+      <input id="nickname" maxlength="24" autocomplete="off" spellcheck="false" placeholder="Visible par tes amis">
+      <button class="primary">Commencer</button>
+      <p class="hint">Vos apps se parlent en direct : tes amis peuvent techniquement voir ton adresse internet. N'ajoute que des personnes que tu connais.</p>
+    </form>
+    <div id="cards"></div>
+    <div id="circle">
+      <button class="primary" id="new-room">Créer un salon</button>
+      <div id="friend-list"></div>
+      <p class="hint" id="no-friends">Aucun ami pour l'instant. Envoie ton code à un ami, ou colle le sien. Une seule fois suffit : après, tu l'invites d'un clic.</p>
+      <form id="add-friend">
+        <input id="friend-code" autocomplete="off" spellcheck="false" maxlength="80" placeholder="Code d'un ami" aria-label="Code d'un ami">
+        <button class="secondary">Ajouter</button>
+      </form>
+      <button class="secondary" id="my-code" disabled>Copier mon code</button>
+    </div>
+    <div id="salon" hidden>
+      <div class="members" id="members"></div>
+      <div class="now" id="now" hidden><span id="now-logo"></span><span id="now-text"></span><button id="now-join" hidden>Rejoindre</button></div>
+      <div class="actions">
+        <button class="secondary" id="vocal">Vocal</button>
+        <button class="icon" id="vocal-mute" aria-pressed="false" hidden><svg><use href="#i-mic"/></svg></button>
+        <button class="secondary" id="room-invite">Inviter</button>
+        <button class="secondary" id="room-leave">Quitter</button>
+      </div>
+      <div class="talk" id="talk" role="log" aria-label="Discussion"></div>
+      <div class="emojis" id="emojis" hidden></div>
+      <form class="say" id="say">
+        <button type="button" class="icon" id="emoji" title="Emojis" aria-label="Emojis"><svg><use href="#i-smile"/></svg></button>
+        <button type="button" class="gif" id="gif" title="Envoyer un GIF ou une image">GIF</button>
+        <input type="file" id="gif-file" accept="image/gif,image/png,image/jpeg,image/webp" hidden>
+        <input id="words" maxlength="1000" autocomplete="off" placeholder="Message" aria-label="Message">
+      </form>
+      <label class="pin" for="pinned"><span>Garder le volet en plein écran</span><input type="checkbox" id="pinned" role="switch"></label>
+    </div>
+  </aside>
+
   <p class="toast" id="toast" role="alert" hidden></p>
 
   <dialog class="news" id="news" aria-labelledby="news-title">
-    <h2 id="news-title">Multi App devient Rust Multi App</h2>
-    <p>Version 2.0.0. Le nom dit enfin avec quoi l'app est faite : du Rust. Tes connexions, ta liste, tes réglages et tes raccourcis sont gardés.</p>
+    <h2 id="news-title">Regarde avec tes amis</h2>
+    <p>Version 2.1.0. Un nouveau bouton en haut, avec deux personnes, ouvre le volet des amis.</p>
     <dl>
-      <dt>IA pour vidéos filmées, refaite</dt>
-      <dd>L'image est un peu plus nette, surtout les cheveux, les tissus et les décors. Pour en profiter, mets « IA selon la vidéo » sur Automatique dans les réglages.</dd>
-      <dt>Puissance de l'IA</dt>
-      <dd>Trois tailles d'IA selon ta carte graphique. En automatique, l'app choisit pour chaque vidéo. Une IA plus grosse demande plus à la carte.</dd>
+      <dt>Ajouter un ami</dt>
+      <dd>Envoie-lui ton code, une seule fois. Il le colle dans son app, et tu acceptes sa demande. Il lui faut aussi la version 2.1.</dd>
+      <dt>Le salon</dt>
+      <dd>Invite-le d'un clic, puis ouvre un service : il s'ouvre chez vous deux. La lecture, la pause et les avances sont synchronisées. Chacun garde son propre compte sur les services payants.</dd>
+      <dt>Discussion et vocal</dt>
+      <dd>Messages, emojis, GIF et images depuis ton PC, et un vocal. Un casque évite que le micro reprenne le son du film.</dd>
+      <dt>Économie d'énergie</dt>
+      <dd>Une seule option, dans Réglages, partie Lecture : services inutilisés fermés, IA légère et moins de mémoire graphique.</dd>
     </dl>
     <form method="dialog"><button value="settings">Ouvrir les réglages</button><button class="main" value="close" autofocus>Fermer</button></form>
   </dialog>

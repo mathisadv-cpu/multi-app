@@ -12,11 +12,26 @@
 
 </div>
 
-## Nouveautés de la version 2.0
+## Nouveautés de la version 2.1
 
-- **Un nouveau nom** : Multi App devient Rust Multi App, pour dire avec quoi l'app est faite. La mise à jour remplace l'ancienne en gardant connexions, réglages et raccourcis.
-- **IA pour vidéos filmées, refaite** : l'image est un peu plus nette, surtout les cheveux, les tissus et les décors. À activer avec **IA selon la vidéo**.
-- **Puissance de l'IA** : trois tailles au choix selon ta carte graphique, ou un choix automatique pour chaque vidéo.
+- **Regarder avec ses amis** : un salon où tout le monde voit la même chose au même moment, avec discussion et vocal (voir plus bas).
+- **Économie d'énergie** : une option qui ferme les services inutilisés, allège l'IA et réduit la mémoire graphique.
+
+## Regarder avec ses amis
+
+<img src="docs/salon.png" width="900" alt="Volet des amis à droite de l'accueil : deux personnes dans le salon, et leur discussion">
+
+1. Clique sur le bouton des amis, en haut de la fenêtre, et choisis un pseudo.
+2. Échangez un code, une seule fois, pour vous ajouter en amis.
+3. Invite un ami d'un clic, quand vos deux apps sont ouvertes.
+
+- **Tout se lance pour tout le monde** : quelqu'un ouvre un service ou une vidéo, et la même page s'ouvre chez les autres. Lecture, pause et avances sont synchronisées, et n'importe qui peut prendre la main. Sur les directs, seule la page est partagée.
+- **Discussion** : messages, emojis, et GIF ou images depuis ton PC.
+- **Vocal** : pour tout le salon, jusqu'à 8 personnes.
+- **Chacun son compte** : l'app synchronise la lecture, elle ne partage ni l'image ni les abonnements. Chaque personne a besoin d'un accès au service.
+- **Sans serveur à nous** : les apps se parlent en direct, de façon chiffrée, avec [iroh](https://www.iroh.computer). Ses relais publics servent à se trouver et prennent le relais si la liaison directe échoue. Tes amis peuvent techniquement voir ton adresse internet.
+
+La synchronisation a été testée sur YouTube. Les services payants n'ont pas pu être essayés : elle peut y être moins précise, surtout si une publicité passe chez une seule personne. Sur la version téléphone, le salon n'existe pas encore.
 
 ## La version téléphone
 
@@ -31,7 +46,7 @@ Les mêmes services dans une app Android, avec le vrai uBlock Origin.
 - **Films et séries** : si l'app officielle de Netflix, Disney+ ou d'un autre service payant est installée, elle s'ouvre directement, car elle a une meilleure image. Sinon le site s'ouvre dans Rust Multi App. Ce choix se change dans les réglages.
 - **Thèmes** sombre, clair ou comme le téléphone, avec les huit couleurs.
 
-L'upscaler, les images générées et l'égaliseur restent réservés à Windows.
+Le salon entre amis, l'upscaler, les images générées et l'égaliseur restent réservés à Windows.
 
 ## L'image, améliorée par la carte graphique
 
@@ -72,6 +87,7 @@ La carte est testée avant l'activation, et l'app réduit le travail toute seule
 - **Des thèmes de couleurs** : Violet, Océan, Lagon, Émeraude, Soleil, Braise, Rose et Minuit, en clair, en sombre ou comme Windows.
 - **Un accueil vivant** : aurore ou étoiles en arrière-plan, qui s'arrêtent dès qu'un service s'ouvre.
 - **Mémoire ménagée** : les améliorations d'image travaillent par petites bandes, et un service masqué rend la mémoire dont il n'a plus besoin.
+- **Économie d'énergie** : ferme les services masqués depuis 10 minutes et les rouvre à la même page, passe l'IA en légère, coupe les images générées et calcule avec moins de mémoire.
 - **Accélération matérielle au choix** : coupée, le processeur et la RAM remplacent la carte graphique dans toute l'app. Utile si sa mémoire est déjà prise.
 - **Son à régler** : graves, voix, aigus et volume équilibré, avec des rendus tout prêts (Cinéma, Musique, Voix claires, Basses profondes, Nuit). Sur YouTube, Twitch, Arte et France TV.
 - **Mises à jour depuis l'app** : quand une nouvelle version sort, un bouton l'installe.
@@ -84,7 +100,7 @@ La carte est testée avant l'activation, et l'app réduit le travail toute seule
 
 ## Codée en Rust
 
-Le cœur de l'app est écrit en **Rust** avec [Tauri 2](https://tauri.app) : fenêtres, services, raccourcis, bloqueur et mises à jour. L'interface est en HTML, CSS et JavaScript, sans framework. L'affichage passe par WebView2, déjà présent dans Windows, ce qui garde l'installateur sous les 10 Mo.
+Le cœur de l'app est écrit en **Rust** avec [Tauri 2](https://tauri.app) : fenêtres, services, raccourcis, bloqueur et mises à jour. L'interface est en HTML, CSS et JavaScript, sans framework. L'affichage passe par WebView2, déjà présent dans Windows, ce qui garde l'installateur autour de 12 Mo.
 
 La version Android, dans le dossier `android`, est en Java. Elle utilise GeckoView, le moteur de Firefox, car il accepte uBlock Origin.
 
@@ -131,6 +147,7 @@ Il faut Android 8 ou plus et un processeur 64 bits (ARM). L'app a été testée 
 ## Composants utilisés
 
 - [Rust](https://www.rust-lang.org), [Tauri 2](https://tauri.app) et Microsoft WebView2
+- [iroh](https://github.com/n0-computer/iroh), licence MIT ou Apache 2.0, pour la liaison entre amis
 - [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home), licence GPLv3, non modifié
 - [FidelityFX Super Resolution 1.0](https://github.com/GPUOpen-Effects/FidelityFX-FSR) d'AMD, licence MIT, adapté en WebGL
 - [ArtCNN](https://github.com/Artoriuz/ArtCNN), réseau de neurones de João Chrisóstomo, licence MIT, adapté en WebGL. Les réseaux pour vidéos filmées et pour les images générées sont entraînés pour Rust Multi App

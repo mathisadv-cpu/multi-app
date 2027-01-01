@@ -11,9 +11,22 @@ use crate::{sound, Shell};
 
 /// Laisse le temps des allers-retours rapides entre deux services.
 const DELAY: Duration = Duration::from_secs(20);
+/// Économie d'énergie : temps avant de fermer un service masqué.
+const IDLE: Duration = Duration::from_secs(if cfg!(debug_assertions) { 30 } else { 10 * 60 });
+const RETRY: Duration = Duration::from_secs(if cfg!(debug_assertions) { 5 } else { 60 });
 
 pub fn schedule(app: &AppHandle, id: &str, departure: u64) {
     let (app, id) = (app.clone(), id.to_owned());
+    {
+        let (app, id) = (app.clone(), id.clone());
+        std::thread::spawn(move || {
+            std::thread::sleep(IDLE);
+            // Il joue encore du son, ou l'option est coupée : on regarde de nouveau plus tard.
+            while !crate::close_idle(&app, &id, departure) {
+                std::thread::sleep(RETRY);
+            }
+        });
+    }
     std::thread::spawn(move || {
         std::thread::sleep(DELAY);
         let state = app.state::<Shell>().snapshot();

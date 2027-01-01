@@ -5,6 +5,7 @@
 //   recall : ce que coûte cette mémoire, par rapport au réseau seul ;
 //   sharp, clean : de 0 à 1 ; shrink : soigner la réduction des vidéos plus grandes que l'écran ;
 //   fps : images par seconde visées ; times : ou multiplicateur (0 : pas d'images générées) ;
+//   compact : calculer par petits morceaux, pour prendre moins de mémoire ;
 //   refine : images générées par seconde que le réseau peut composer (0 : aucune).
 // Les vidéos protégées (DRM) sont illisibles pour la page : elles ne sont jamais traitées.
 if (!window.__multiappUpscale) {
@@ -136,6 +137,7 @@ if (!window.__multiappUpscale) {
         memory,
         sharp: settings.sharp,
         clean: settings.clean,
+        compact: settings.compact,
         // Une vidéo déjà rapide bouge peu d'une image à l'autre : un suivi plus léger suffit.
         motion: !smooth ? 0 : gap > 0.025 ? 2 : 1,
       });

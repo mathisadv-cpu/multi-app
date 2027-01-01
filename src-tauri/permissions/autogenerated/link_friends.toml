@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-link-friends"
+description = "Enables the link_friends command without any pre-configured scope."
+commands.allow = ["link_friends"]
+
+[[permission]]
+identifier = "deny-link-friends"
+description = "Denies the link_friends command without any pre-configured scope."
+commands.deny = ["link_friends"]
